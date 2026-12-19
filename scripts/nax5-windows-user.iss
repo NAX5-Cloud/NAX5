@@ -24,6 +24,8 @@
   Str(Local[0]) + "." + Str(Local[1]) + "." + Str(Local[2])
 
 [Setup]
+UsePreviousLanguage=no
+UsePreviousPrivileges=no
 AppId={code:ProductId}
 AppName={#MyAppName}
 AppVersion={#GetStringFileInfo(MyAppExe, "ProductVersion")}
@@ -31,7 +33,7 @@ AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}
 DefaultDirName={localappdata}\Programs\{#MyAppName}
-DefaultGroupName={#MyAppName}
+DefaultGroupName={code:ProductGroup}
 ; Qt 6 (bundled 6.11) runs on Windows 10 1809 (build 17763) and later.
 MinVersion=10.0.17763
 ArchitecturesAllowed=x64compatible
@@ -87,4 +89,11 @@ begin
   Result := '{A1D5E8B2-4C73-4F90-8E16-9B2A5C7D4E01}';
   if WizardSilent and (ExpandConstant('{param:NAX5SMOKE|0}') = '1') then
     Result := '{4FF22849-7E19-4521-B76D-784899B47F67}';
+end;
+
+function ProductGroup(Param: String): String;
+begin
+  Result := 'NAX5';
+  if WizardSilent and (ExpandConstant('{param:NAX5SMOKE|0}') = '1') then
+    Result := 'NAX5-Smoke';
 end;
