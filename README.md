@@ -1,14 +1,18 @@
 # NAX5
 
-Клиент NAX5 для Windows: удалённая игра на физической PlayStation 5.
+С клиентом NAX5 для Windows x64 можно играть удалённо на физической PlayStation 5.
 
-## Скачать
+## Alpha 0.5 Build 17
 
-Актуальная версия — **Alpha 0.5 build 15** для Windows x64.
+**Build 17 проходит тестирование.** [Исходный код сборки](https://github.com/NAX5-Cloud/NAX5/tree/5b98c10275642364827af83a95e2dcec48f1f3be) уже доступен. Установщик пока не опубликован.
 
-[Скачать NAX5-windows.zip](https://github.com/NAX5-Cloud/NAX5/releases/download/alpha-0.5-build-15/NAX5-windows.zip)
+В Build 17 для новых профилей по умолчанию выбран OpenGL. Если окно пустое или приложение закрывается при запуске, закройте NAX5 и выберите **Пуск → NAX5 (OpenGL)**. Этот ярлык запускает тот же клиент и сохраняет ваши настройки для следующего обычного запуска.
 
-Распакуйте архив и запустите `NAX5.exe`. Войдите с тем же email и паролем, что на [сайте NAX5](https://www.cloudgta6.com/), затем нажмите «Играть».
+## Скачать для Windows x64
+
+[Скачать Alpha 0.5 Build 16 (NAX5-windows.zip)](https://github.com/NAX5-Cloud/NAX5/releases/download/alpha-0.5-build-16/NAX5-windows.zip)
+
+Распакуйте архив и запустите `NAX5.exe`. Войдите с теми же почтой и паролем, что на [сайте NAX5](https://www.cloudgta6.com/), затем нажмите «Играть».
 
 Не нужно добавлять PS5 вручную, указывать IP, PIN или токен PSN.
 
