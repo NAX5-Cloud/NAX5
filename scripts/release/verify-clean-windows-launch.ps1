@@ -7,8 +7,10 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-function Stop-ChiakiIfRunning {
-    Get-Process -Name chiaki -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+function Assert-ChiakiStopped {
+    if (Get-Process -Name chiaki -ErrorAction SilentlyContinue) {
+        throw "Existing chiaki process, refusing to interrupt it"
+    }
     Start-Sleep -Seconds 1
 }
 
@@ -29,7 +31,7 @@ function Test-ChiakiLaunch {
         throw "FFmpeg DLLs missing next to chiaki.exe in $AppDir"
     }
 
-    Stop-ChiakiIfRunning
+    Assert-ChiakiStopped
 
     $systemRoot = $env:SystemRoot
     $psi = New-Object System.Diagnostics.ProcessStartInfo
@@ -68,7 +70,7 @@ function Test-ChiakiLaunch {
     try {
         $proc.WaitForExit(10000) | Out-Null
     } catch {
-        Stop-ChiakiIfRunning
+        Assert-ChiakiStopped
     }
     Write-Host "CLEAN_LAUNCH_OK dir=$AppDir pid=$($proc.Id)"
 }
@@ -90,6 +92,8 @@ if ($InstallerExe) {
             '/VERYSILENT',
             '/SUPPRESSMSGBOXES',
             '/NORESTART',
+            '/CURRENTUSER',
+            '/GROUP=NAX5-Smoke',
             "/DIR=`"$dest`""
         ) -Wait -PassThru
         if ($setup.ExitCode -ne 0) {
@@ -104,7 +108,7 @@ if ($InstallerExe) {
             }
         }
     } finally {
-        Stop-ChiakiIfRunning
+        Assert-ChiakiStopped
         if (Test-Path -LiteralPath $dest) {
             Remove-Item -LiteralPath $dest -Recurse -Force -ErrorAction SilentlyContinue
         }

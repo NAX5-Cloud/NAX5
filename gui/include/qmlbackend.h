@@ -1,5 +1,8 @@
 #pragma once
 
+// Capture renderer and QML failures before QmlMainWindow initializes the graphics backend.
+void nax5InstallEarlyGuiLogging();
+
 #include "streamsession.h"
 #include "discoverymanager.h"
 #include "qmlmainwindow.h"

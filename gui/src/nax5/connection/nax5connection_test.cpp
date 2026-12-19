@@ -104,6 +104,11 @@ static void test_explicit_direct_ports()
     expect(legacy.has_material && legacy.material.session_control_port == 0
         && legacy.material.stream_port == 0 && legacy.material.senkusha_port == 0
         && legacy.material.discovery_port == 0, "v1 uses native defaults");
+    auto console_c = body;
+    console_c.replace("19295", "29295").replace("19296", "29296").replace("19297", "29297").replace("19302", "29302");
+    const auto c = nax5ParseConnectionResponse(200, console_c);
+    expect(c.has_material && c.material.session_control_port == 29295 && c.material.stream_port == 29296
+        && c.material.senkusha_port == 29297 && c.material.discovery_port == 29302, "C v2 destinations");
     auto invalid = body;
     invalid.replace("19302", "65536");
     expect(!nax5ParseConnectionResponse(200, invalid).has_material, "v2 rejects out of range port");

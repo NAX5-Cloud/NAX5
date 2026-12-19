@@ -1045,10 +1045,7 @@ DialogView {
                         }
                     }
 
-                    Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("(Vulkan)")
-                    }
+                    Label { }
 
                     Label {
                         Layout.alignment: Qt.AlignRight

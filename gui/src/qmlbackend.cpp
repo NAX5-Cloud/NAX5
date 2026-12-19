@@ -116,6 +116,13 @@ static void msg_handler(QtMsgType type, const QMessageLogContext &context, const
     chiaki_log(chiaki_log_ctx, chiaki_level, "%s", qPrintable(msg));
 }
 
+void nax5InstallEarlyGuiLogging()
+{
+    nax5ProcessLogStart();
+    if (!qt_msg_handler)
+        qt_msg_handler = qInstallMessageHandler(msg_handler);
+}
+
 QmlRegist::QmlRegist(const ChiakiRegistInfo &regist_info, uint32_t log_mask, QObject *parent)
     : QObject(parent)
 {
@@ -153,9 +160,6 @@ QmlBackend::QmlBackend(Settings *settings, QmlMainWindow *window)
     , settings_qml(new QmlSettings(settings, this))
     , window(window)
 {
-    nax5ProcessLogStart();
-    qt_msg_handler = qInstallMessageHandler(msg_handler);
-
     const char *uri = "org.streetpea.chiaking";
     nax5_auth = new Nax5AuthController(this);
     nax5_session = new Nax5SessionController(nax5_auth, this, nax5_auth);

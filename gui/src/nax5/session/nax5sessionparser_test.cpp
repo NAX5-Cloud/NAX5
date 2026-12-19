@@ -223,6 +223,8 @@ static void test_user_facing_errors_and_no_leak()
     expect(nax5SessionErrorMessage(Nax5SessionErrorInvalidConnectionMaterial) == QStringLiteral("Не удалось подключиться к консоли."), "product generic");
     expect(nax5SessionErrorMessage(Nax5SessionErrorHostNotConfigured) == QStringLiteral("Не удалось подключиться к консоли."), "product host generic");
     expect(nax5SessionErrorMessage(Nax5SessionErrorHostNotConfigured, true) == QStringLiteral("Test failed: console host not configured"), "operator host");
+    expect(nax5SessionErrorMessage(Nax5SessionErrorUdpSize).contains("UDP"), "UDP size message");
+    expect(nax5SessionErrorMessage(Nax5SessionErrorTcpTimeout).contains("TCP"), "TCP timeout message");
     expect(nax5SessionErrorMessage(Nax5SessionErrorHostUnreachable, true) == QStringLiteral("Test failed: PS5 unreachable"), "operator unreachable");
     expect(nax5SessionErrorMessage(Nax5SessionErrorInvalidConnectionMaterial, true).contains(QStringLiteral("authentication")), "operator auth");
     expect(nax5SessionErrorMessage(Nax5SessionErrorConnectionTimeout, true) == QStringLiteral("Test failed: timeout"), "operator timeout");

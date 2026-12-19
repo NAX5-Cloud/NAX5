@@ -695,6 +695,8 @@ ctrl_failed:
 	{
 		CHIAKI_LOGE(session->log, "StreamConnection run failed");
 		session->quit_reason = CHIAKI_QUIT_REASON_STREAM_CONNECTION_UNKNOWN;
+		if(err == CHIAKI_ERR_DATAGRAM_TOO_LARGE)
+			session->quit_reason_str = strdup("udp_datagram_too_large");
 	}
 	else
 	{
@@ -789,6 +791,7 @@ static ChiakiErrorCode session_thread_request_session(ChiakiSession *session, Ch
 	}
 	else
 	{
+		bool tcp_timeout = false;
 		for(struct addrinfo *ai=session->connect_info.host_addrinfos; ai; ai=ai->ai_next)
 		{
 			//if(ai->ai_protocol != IPPROTO_TCP)
@@ -856,7 +859,8 @@ static ChiakiErrorCode session_thread_request_session(ChiakiSession *session, Ch
 			}
 			else if(err != CHIAKI_ERR_SUCCESS)
 			{
-				CHIAKI_LOGE(session->log, "Session request connect failed: %s", chiaki_error_string(err));
+				CHIAKI_LOGE(session->log, "Session request connect failed: %s TCP port=%d", chiaki_error_string(err), port);
+				tcp_timeout = err == CHIAKI_ERR_TIMEOUT;
 				if(err == CHIAKI_ERR_CONNECTION_REFUSED)
 					session->quit_reason = CHIAKI_QUIT_REASON_SESSION_REQUEST_CONNECTION_REFUSED;
 				else
@@ -881,6 +885,8 @@ static ChiakiErrorCode session_thread_request_session(ChiakiSession *session, Ch
 			CHIAKI_LOGE(session->log, "Session request connect failed eventually.");
 			if(session->quit_reason == CHIAKI_QUIT_REASON_NONE)
 				session->quit_reason = CHIAKI_QUIT_REASON_SESSION_REQUEST_UNKNOWN;
+			if(tcp_timeout)
+				session->quit_reason_str = strdup("session_tcp_timeout");
 			return CHIAKI_ERR_NETWORK;
 		}
 		else
