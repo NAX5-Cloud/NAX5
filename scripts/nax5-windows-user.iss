@@ -24,7 +24,7 @@
   Str(Local[0]) + "." + Str(Local[1]) + "." + Str(Local[2])
 
 [Setup]
-AppId={{A1D5E8B2-4C73-4F90-8E16-9B2A5C7D4E01}
+AppId={code:ProductId}
 AppName={#MyAppName}
 AppVersion={#GetStringFileInfo(MyAppExe, "ProductVersion")}
 AppPublisher={#MyAppPublisher}
@@ -79,3 +79,12 @@ Root: HKLM; Subkey: "SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDum
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+function ProductId(Param: String): String;
+begin
+  { Silent release verification must never take ownership of an installed copy. }
+  Result := '{A1D5E8B2-4C73-4F90-8E16-9B2A5C7D4E01}';
+  if WizardSilent and (ExpandConstant('{param:NAX5SMOKE|0}') = '1') then
+    Result := '{4FF22849-7E19-4521-B76D-784899B47F67}';
+end;

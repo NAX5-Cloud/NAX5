@@ -38,6 +38,7 @@ function Test-ChiakiLaunch {
     $psi.FileName = $chiaki
     $psi.WorkingDirectory = $AppDir
     $psi.UseShellExecute = $false
+    $psi.EnvironmentVariables['NAX5_API_BASE_URL'] = 'http://127.0.0.1:9'
     $psi.EnvironmentVariables['PATH'] = "$AppDir;$systemRoot\System32;$systemRoot"
     foreach ($name in @('MSYSTEM', 'MSYS', 'MINGW_PREFIX', 'MSYSTEM_PREFIX', 'PKG_CONFIG_PATH', 'CHERE_INVOKING')) {
         $psi.EnvironmentVariables.Remove($name)
@@ -93,12 +94,20 @@ if ($InstallerExe) {
             '/SUPPRESSMSGBOXES',
             '/NORESTART',
             '/CURRENTUSER',
+            '/NAX5SMOKE=1',
             '/GROUP=NAX5-Smoke',
             "/DIR=`"$dest`""
         ) -Wait -PassThru
         if ($setup.ExitCode -ne 0) {
             throw "Inno installer exited $($setup.ExitCode)"
         }
+        $linkPath = Join-Path ([Environment]::GetFolderPath('Programs')) 'NAX5-Smoke\NAX5 (OpenGL).lnk'
+        if (!(Test-Path -LiteralPath $linkPath)) { throw "OpenGL shortcut missing" }
+        $link = (New-Object -ComObject WScript.Shell).CreateShortcut($linkPath)
+        if ($link.Arguments -ne '--opengl' -or $link.TargetPath -ne (Join-Path $dest 'chiaki.exe')) {
+            throw "Wrong OpenGL shortcut"
+        }
+        Write-Host "OPENGL_SHORTCUT_OK"
         Test-ChiakiLaunch -AppDir $dest
         $unins = Get-ChildItem -LiteralPath $dest -Filter 'unins*.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
         if ($unins) {
