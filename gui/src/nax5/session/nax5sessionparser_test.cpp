@@ -306,6 +306,10 @@ static void test_shutdown_and_stale_lifecycle()
     expect(!nax5TerminalShouldRetry(Nax5SessionErrorNotFound), "terminal does not retry 404");
     expect(!nax5TerminalShouldRetry(Nax5SessionErrorUnauthenticated), "terminal does not retry 401");
     // Upstream passed SESSION_RETRY_SECONDS / 3 (6) to a millisecond timer: 150 requests in 2 s.
+    expect(!nax5CanRetryStream(100, false, QStringLiteral("udp_datagram_too_large")), "never retry failed oversized BIG");
+    expect(nax5CanRetryStream(5000, false, QStringLiteral("session_tcp_timeout")), "TCP can retry during wake");
+    expect(!nax5CanRetryStream(5500, true, {}), "cancel during retry delay");
+    expect(!nax5CanRetryStream(20000, false, {}), "retry timer cannot cross deadline");
     expect(nax5StreamRetryDelayMs(0) >= 250, "stream retry waits at least 250 ms");
     expect(nax5StreamRetryDelayMs(10000) >= 500 && nax5StreamRetryDelayMs(10000) <= 2000, "later stream retries about once a second");
     expect(20000 / nax5StreamRetryDelayMs(0) <= 40, "at most ~40 session requests in the 20 s retry window");

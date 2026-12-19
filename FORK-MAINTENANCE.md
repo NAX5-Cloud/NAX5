@@ -67,3 +67,11 @@ Start menu shortcut works even if no QML frame appears. Close a blank process
 first (Task Manager if needed). No crash marker or restart loop. An explicit
 Vulkan preference remains available for HDR. Revert the candidate commit to
 restore the 16.1 behaviour.
+
+The existing direct retry timer may outlive cancellation and silently replace
+a BIG error with a later failure. In StreamSession keep its original 20 s
+window, check again at dispatch and skip oversized datagrams. Join the finished
+attempt before reuse and clear stale reason text in session.c. No new Play,
+API call or billing transition. The release installer uses a different AppId
+and program group only for silent /NAX5SMOKE=1. Inno requires language and
+privilege selection to be evaluated anew with a dynamic AppId.

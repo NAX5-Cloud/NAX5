@@ -42,7 +42,6 @@
 // DualSense touchpad is 1919 x 1079
 #define PS5_TOUCHPAD_MAX_X 1919.0f
 #define PS5_TOUCHPAD_MAX_Y 1079.0f
-#define SESSION_RETRY_SECONDS 20
 #define HAPTIC_RUMBLE_MIN_STRENGTH 100
 
 #define MICROPHONE_SAMPLES 480
@@ -2247,17 +2246,34 @@ void StreamSession::Event(ChiakiEvent *event)
 			emit ConnectedChanged();
 			break;
 		case CHIAKI_EVENT_QUIT:
-			if(!connected && !holepunch_session && chiaki_quit_reason_is_error(event->quit.reason) && connect_timer.elapsed() < SESSION_RETRY_SECONDS * 1000)
+		{
+			const auto reason = event->quit.reason;
+			const auto detail = QString::fromUtf8(event->quit.reason_str);
+			if(!connected && !holepunch_session && chiaki_quit_reason_is_error(reason)
+					&& connect_timer.isValid() && nax5CanRetryStream(connect_timer.elapsed(), false, detail))
 			{
-				// Upstream passed SESSION_RETRY_SECONDS / 3 (= 6) as milliseconds and hammered
-				// the console with ~150 session requests in 2 s while it was still busy.
-				QTimer::singleShot(nax5StreamRetryDelayMs(connect_timer.elapsed()), this, &StreamSession::Start);
+				QTimer::singleShot(nax5StreamRetryDelayMs(connect_timer.elapsed()), this, [this, reason, detail] {
+					// Cancellation and the deadline can both occur while the retry is queued.
+					chiaki_mutex_lock(&session.state_mutex);
+					const bool stopped = session.should_stop;
+					chiaki_mutex_unlock(&session.state_mutex);
+					if(connect_timer.isValid() && nax5CanRetryStream(connect_timer.elapsed(), stopped, detail))
+					{
+						chiaki_session_join(&session);
+						session_started = false;
+						Start();
+						return;
+					}
+					emit ConnectedChanged();
+					emit SessionQuit(stopped ? CHIAKI_QUIT_REASON_STOPPED : reason, stopped ? QString() : detail);
+				});
 				return;
 			}
 			connected = false;
 			emit ConnectedChanged();
-			emit SessionQuit(event->quit.reason, event->quit.reason_str ? QString::fromUtf8(event->quit.reason_str) : QString());
+			emit SessionQuit(reason, detail);
 			break;
+		}
 		case CHIAKI_EVENT_REGIST:
 			emit AutoRegistSucceeded(event->host);
 			break;

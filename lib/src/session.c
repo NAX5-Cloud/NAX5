@@ -435,6 +435,12 @@ static void *session_thread_func(void *arg)
 
 	chiaki_mutex_lock(&session->state_mutex);
 
+	// Direct startup retries reuse the session. Do not report the preceding
+	// TCP timeout on a later HTTP, control or stream failure.
+	free(session->quit_reason_str);
+	session->quit_reason_str = NULL;
+	session->quit_reason = CHIAKI_QUIT_REASON_NONE;
+
 #define QUIT(quit_label) do { \
 	chiaki_mutex_unlock(&session->state_mutex); \
 	goto quit_label; } while(0)

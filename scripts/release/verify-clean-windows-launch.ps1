@@ -104,20 +104,23 @@ if ($InstallerExe) {
         $linkPath = Join-Path ([Environment]::GetFolderPath('Programs')) 'NAX5-Smoke\NAX5 (OpenGL).lnk'
         if (!(Test-Path -LiteralPath $linkPath)) { throw "OpenGL shortcut missing" }
         $link = (New-Object -ComObject WScript.Shell).CreateShortcut($linkPath)
-        if ($link.Arguments -ne '--opengl' -or $link.TargetPath -ne (Join-Path $dest 'chiaki.exe')) {
+        # TEMP may use an 8.3 user name while WScript expands the shortcut.
+        $fs = New-Object -ComObject Scripting.FileSystemObject
+        $expected = $fs.GetFile((Join-Path $dest 'chiaki.exe')).ShortPath
+        if ($link.Arguments -ne '--opengl' -or $fs.GetFile($link.TargetPath).ShortPath -ne $expected) {
             throw "Wrong OpenGL shortcut"
         }
         Write-Host "OPENGL_SHORTCUT_OK"
         Test-ChiakiLaunch -AppDir $dest
+    } finally {
+        Assert-ChiakiStopped
         $unins = Get-ChildItem -LiteralPath $dest -Filter 'unins*.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
         if ($unins) {
             $uninstall = Start-Process -FilePath $unins.FullName -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') -Wait -PassThru
             if ($uninstall.ExitCode -ne 0) {
-                Write-Warning "uninstall exited $($uninstall.ExitCode)"
+                throw "uninstall exited $($uninstall.ExitCode)"
             }
         }
-    } finally {
-        Assert-ChiakiStopped
         if (Test-Path -LiteralPath $dest) {
             Remove-Item -LiteralPath $dest -Recurse -Force -ErrorAction SilentlyContinue
         }
