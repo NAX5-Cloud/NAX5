@@ -7,7 +7,7 @@ jobs:
   build-switch_x64:
     name: Build chiaki-ng switch_x64
     runs-on: ubuntu-latest
-    
+
     steps:
       - name: Setup Docker
         run: |
