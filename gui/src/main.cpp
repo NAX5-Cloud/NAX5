@@ -19,8 +19,13 @@ int main(int argc, char *argv[]) { return real_main(argc, argv); }
 #include <controllermanager.h>
 #include <discoverymanager.h>
 #include <qmlmainwindow.h>
+#include "nax5/nax5crashhandler.h"
+#ifdef NAX5_STREAM_REPLAY
+#include "nax5/nax5streamreplay.h"
+#endif
 #include "nax5/nax5processlog.h"
 #include "nax5/nax5runtime.h"
+#include "nax5/nax5singleinstance.h"
 #include <QApplication>
 #include <QtTypes>
 
@@ -79,6 +84,8 @@ int real_main(int argc, char *argv[])
 	QGuiApplication::setApplicationName(Nax5Runtime::settingsApplicationName());
 	QGuiApplication::setApplicationVersion(nax5ClientVersion());
 	QGuiApplication::setApplicationDisplayName("NAX5");
+	// Before any stream code runs: a crash anywhere later leaves a minidump for the next start.
+	nax5InstallCrashHandler(nax5CrashDumpDir());
 #if defined(Q_OS_MACOS)
 	qputenv("QT_MTL_NO_TRANSACTION", "1");
 #endif
@@ -190,8 +197,24 @@ int real_main(int argc, char *argv[])
 	if(!parser.isSet(profile_option))
 		use_alt_settings = true;
 
+#ifdef NAX5_STREAM_REPLAY
+	if(nax5StreamReplayActive())
+	{
+		// Test build only: stream recorded media through the real stream window.
+		StreamSessionConnectInfo replay_info(&settings, CHIAKI_TARGET_PS5_1, QStringLiteral("127.0.0.1"),
+			QStringLiteral("replay"), QByteArray(sizeof(ChiakiConnectInfo::regist_key), 0),
+			QByteArray(sizeof(ChiakiConnectInfo::morning), 0), QString(), QString(), false, false, false, false);
+		nax5StreamReplayApply(replay_info);
+		return RunStream(app, replay_info);
+	}
+#endif
 	if(args.length() == 0)
+	{
+		// Product players get one client; a second launch brings the first one forward.
+		if(!Nax5Runtime::operatorMode() && !nax5AcquireSingleInstance(nax5SingleInstanceName()))
+			return 0;
 		return RunMain(app, use_alt_settings ? &alt_settings : &settings, exit_app_on_stream_exit);
+	}
 
 	if(args[0] == "list")
 	{

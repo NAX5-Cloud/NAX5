@@ -20,6 +20,11 @@
 #include <QVector>
 #include <QByteArray>
 #include <QtGlobal>
+#include <QSettings>
+
+#ifdef Q_OS_WIN
+#include <windows.h>
+#endif
 
 #ifndef CHIAKI_VERSION
 #define CHIAKI_VERSION "unknown"
@@ -177,6 +182,39 @@ QString formatPacketLoss(double value)
 
 } // namespace
 
+// Display adapters with their driver versions, e.g. "Intel(R) UHD Graphics [31.0.101.5186]".
+// A crash in a video driver cannot be judged without knowing which driver it was.
+QString nax5GpuAdapters()
+{
+#ifdef Q_OS_WIN
+    QStringList adapters;
+    DISPLAY_DEVICEW device = {};
+    device.cb = sizeof(device);
+    for (DWORD index = 0; EnumDisplayDevicesW(nullptr, index, &device, 0); ++index)
+    {
+        if (device.StateFlags & DISPLAY_DEVICE_MIRRORING_DRIVER)
+            continue;
+        QString entry = QString::fromWCharArray(device.DeviceString).trimmed();
+        if (entry.isEmpty())
+            continue;
+        const QString key = QString::fromWCharArray(device.DeviceKey);
+        const QString prefix = QStringLiteral("\\Registry\\Machine\\");
+        if (key.startsWith(prefix, Qt::CaseInsensitive))
+        {
+            const QSettings registry(QStringLiteral("HKEY_LOCAL_MACHINE\\") + key.mid(prefix.size()), QSettings::NativeFormat);
+            const QString version = registry.value(QStringLiteral("DriverVersion")).toString();
+            if (!version.isEmpty())
+                entry += QStringLiteral(" [%1]").arg(version);
+        }
+        if (!adapters.contains(entry))
+            adapters.append(entry);
+    }
+    return adapters.join(QStringLiteral("; "));
+#else
+    return QString();
+#endif
+}
+
 QString nax5BuildInfoText()
 {
     return nax5BuildInfoText(Nax5BuildInfoSnapshot());
@@ -199,6 +237,7 @@ QString nax5BuildInfoText(const Nax5BuildInfoSnapshot &snapshot)
     text += QStringLiteral("os_platform=%1\n").arg(nax5OsPlatform());
     text += QStringLiteral("os_version=%1\n").arg(nax5OsVersion());
     text += QStringLiteral("os_build=%1\n").arg(nax5OsBuild());
+    text += QStringLiteral("gpu_adapters=%1\n").arg(nax5GpuAdapters());
     text += QStringLiteral("locale=%1\n").arg(nax5LocaleName());
     text += nax5NetworkHintText(nax5QueryNetworkHint());
     if (snapshot.has_stream_stats)
@@ -206,10 +245,10 @@ QString nax5BuildInfoText(const Nax5BuildInfoSnapshot &snapshot)
     else
         text += QStringLiteral("avg_packet_loss=\n");
     text += QStringLiteral("max_packet_loss=%1\n").arg(snapshot.max_packet_loss);
-    text += QStringLiteral("packet_loss_semantics=rolling_fraction_approximately_2_seconds_not_session_average\n");
+    text += QStringLiteral("packet_loss_semantics=session_mean_of_1hz_rolling_2s_fractions\n");
     text += QStringLiteral("max_packet_loss_semantics=max_observed_rolling_sample_not_all_packets\n");
-    text += QStringLiteral("frames_lost_semantics=cumulative_receiver_frames\nrender_dropped_semantics=last_observed_renderer_one_second_window_not_session_total\n");
-    text += QStringLiteral("diagnostics_schema=3\nclock_utc=%1\n").arg(QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs));
+    text += QStringLiteral("frames_lost_semantics=cumulative_receiver_frames\nrender_dropped_semantics=session_total_renderer_drops\nmeasured_bitrate_semantics=session_mean_kbps_of_measured_seconds\n");
+    text += QStringLiteral("diagnostics_schema=4\nclock_utc=%1\n").arg(QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs));
     text += QStringLiteral("local_utc_offset_seconds=%1\n").arg(QDateTime::currentDateTime().offsetFromUtc());
     text += QStringLiteral("dropped_frames=%1\n").arg(snapshot.has_stream_stats ? QString::number(snapshot.dropped_frames) : QString());
     text += QStringLiteral("frames_lost=%1\n").arg(snapshot.has_stream_stats ? QString::number(snapshot.frames_lost) : QString());

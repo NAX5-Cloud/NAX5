@@ -63,6 +63,19 @@ Nax5PathWindow nax5SummarizePath(const QVector<double> &rtts_ms, int sent, int l
     return out;
 }
 
+void nax5InsertPathFields(QJsonObject &metric, const QString &prefix, const Nax5PathWindow &path)
+{
+    metric.insert(prefix + QStringLiteral("_sent"), path.sent);
+    metric.insert(prefix + QStringLiteral("_lost"), path.lost);
+    if (path.rtt_p50_ms < 0)
+        return;
+    metric.insert(prefix + QStringLiteral("_rtt_p50_ms"), path.rtt_p50_ms);
+    metric.insert(prefix + QStringLiteral("_rtt_p95_ms"), path.rtt_p95_ms);
+    metric.insert(prefix + QStringLiteral("_rtt_max_ms"), path.rtt_max_ms);
+    if (path.jitter_ms >= 0)
+        metric.insert(prefix + QStringLiteral("_jitter_ms"), path.jitter_ms);
+}
+
 class Nax5PathProbe::Impl
 {
 public:
@@ -99,6 +112,18 @@ public:
 
             while (!isInterruptionRequested())
             {
+                if (socket.state() != QAbstractSocket::BoundState)
+                {
+                    // The socket fell out of the bound state (adapter gone, or Windows reset it after an ICMP
+                    // "port unreachable"). Packets already sent stay pending and are counted as lost. Without this the loop below spins on
+                    // an unbound socket and Qt writes a warning per iteration: tens of thousands of lines.
+                    socket.close();
+                    if (!socket.bind(QHostAddress::AnyIPv4, 0))
+                    {
+                        msleep(500);
+                        continue;
+                    }
+                }
                 qint64 now = clock.nsecsElapsed();
                 if (now >= next_send)
                 {

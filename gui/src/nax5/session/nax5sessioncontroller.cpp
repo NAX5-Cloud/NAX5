@@ -7,10 +7,12 @@
 #include "nax5/nax5apilane.h"
 #include "nax5/nax5authcontroller.h"
 #include "nax5/nax5clientreport.h"
+#include "nax5/nax5crashhandler.h"
 #include "nax5/nax5telemetry.h"
 #include "nax5/nax5processlog.h"
 #include "nax5/nax5runtime.h"
 #include "nax5/session/nax5sessionparser.h"
+#include "controllermanager.h"
 #include "qmlbackend.h"
 #include "qmlmainwindow.h"
 #include "settings.h"
@@ -18,6 +20,7 @@
 
 #include <QCoreApplication>
 #include <QDateTime>
+#include <QSettings>
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFile>
@@ -35,7 +38,6 @@ Q_LOGGING_CATEGORY(nax5SessionLog, "nax5.session")
 namespace {
 constexpr int kHeartbeatIntervalMs = 20 * 1000;
 constexpr int kHeartbeatRetryMs = 5 * 1000;
-constexpr int kNoCapacityBackoffMs = 5 * 1000;
 constexpr int kTelemetryFlushMs = 300;
 constexpr int kTelemetryBatchLimit = 25;
 
@@ -55,6 +57,7 @@ Nax5SessionController::Nax5SessionController(Nax5AuthController *auth, QmlBacken
     , lease_timer(new QTimer(this))
     , heartbeat_timer(new QTimer(this))
     , reserve_backoff_timer(new QTimer(this))
+    , retry_tick_timer(new QTimer(this))
     , telemetry_flush_timer(new QTimer(this))
     , diagnostic_timer(new QTimer(this))
     , report_queue_timer(new QTimer(this))
@@ -96,6 +99,12 @@ Nax5SessionController::Nax5SessionController(Nax5AuthController *auth, QmlBacken
     connect(heartbeat_timer, &QTimer::timeout, this, &Nax5SessionController::sendHeartbeat);
     reserve_backoff_timer->setSingleShot(true);
     connect(reserve_backoff_timer, &QTimer::timeout, this, &Nax5SessionController::stateChanged);
+    retry_tick_timer->setInterval(1000);
+    connect(retry_tick_timer, &QTimer::timeout, this, [this]() {
+        if (!reserve_backoff_timer->isActive())
+            retry_tick_timer->stop();
+        emit retryChanged();
+    });
     telemetry_flush_timer->setSingleShot(true);
     telemetry_flush_timer->setInterval(kTelemetryFlushMs);
     connect(telemetry_flush_timer, &QTimer::timeout, this, &Nax5SessionController::flushTelemetry);
@@ -123,6 +132,9 @@ Nax5SessionController::Nax5SessionController(Nax5AuthController *auth, QmlBacken
     connect(api, &Nax5ApiClient::connectionFinished, this, &Nax5SessionController::onConnectionFinished);
     connect(api, &Nax5ApiClient::connectedFinished, this, &Nax5SessionController::onConnectedFinished);
     connect(api, &Nax5ApiClient::heartbeatFinished, this, &Nax5SessionController::onHeartbeatFinished);
+    // Any gamepad button, stick or touchpad event: lets the logs tell an AFK player
+    // from a playing one (input_idle_s in stream_sample).
+    connect(ControllerManager::GetInstance(), &ControllerManager::ControllerMoved, this, [this]() { last_input_clock.start(); });
     connect(api, &Nax5ApiClient::failFinished, this, &Nax5SessionController::onFailFinished);
     connect(api, &Nax5ApiClient::endFinished, this, &Nax5SessionController::onEndFinished);
     connect(api, &Nax5ApiClient::clientReportFinished, this, &Nax5SessionController::onClientReportFinished);
@@ -165,6 +177,7 @@ Nax5SessionController::~Nax5SessionController()
 {
     network_diagnostics.stop();
     path_probe.stop();
+    home_probe.stop();
     report_queue_timer->stop();
     report_worker->quit();
     report_worker->wait();
@@ -296,6 +309,8 @@ void Nax5SessionController::resetLocal()
     pending_terminal.attempts = 0;
     idempotency_key.clear();
     operator_console_code.clear();
+    setRemainingSeconds(-1);
+    setTopUpSuggested(false);
     ignore_cancel_result = false;
     stream_was_connected = false;
     stream_first_frame_seen = false;
@@ -305,6 +320,8 @@ void Nax5SessionController::resetLocal()
     unauth_logout_pending = false;
     heartbeat_timer->stop();
     reserve_backoff_timer->stop();
+    retry_tick_timer->stop();
+    emit retryChanged();
     discardMaterial();
     clearAssignment();
     setError(Nax5SessionErrorNone);
@@ -370,8 +387,12 @@ void Nax5SessionController::onAuthStateChanged()
             diagnostic_process_offset = QFileInfo(nax5ProcessLogPath()).size();
         }
         nax5RecoverReports(nax5ReportQueueRoot(), auth->userId(), diagnostic_report_id);
+        queueCrashDumps();
         flushPendingClientReport();
-        syncCurrent();
+        // An /end/ that never reached the server must land before /current/,
+        // or the client would reconnect to a session the player already left.
+        if (!resumePersistedTerminal())
+            syncCurrent();
         return;
     }
     diagnostic_timer->stop();
@@ -423,6 +444,8 @@ void Nax5SessionController::sampleStreamStats()
             {"packet_loss_rolling_fraction", last_avg_packet_loss},
             {"frames_lost_total", last_frames_lost}, {"render_dropped_recent_1s", last_dropped_frames},
             {"measured_bitrate_kbps", double(last_measured_bitrate_kbps)}};
+        // Seconds since the last gamepad input in this stream (counted from the first frame).
+        metric.insert("input_idle_s", last_input_clock.isValid() ? double(last_input_clock.elapsed() / 1000) : -1.0);
         metric.insert("ps5_path_rtt_ms", session->GetInitialRttUs() / 1000.0);
         metric.insert("ps5_path_mtu_in", double(session->GetMtuIn()));
         metric.insert("ps5_path_mtu_out", double(session->GetMtuOut()));
@@ -433,16 +456,9 @@ void Nax5SessionController::sampleStreamStats()
             metric.insert("renderer_backend_enum", backend->qmlWindow()->runtimeRendererBackend());
         }
         if (path_probe.running())
-        {
-            const Nax5PathWindow path = path_probe.window(1);
-            metric.insert("vps_sent", path.sent);
-            metric.insert("vps_lost", path.lost);
-            if (path.rtt_p50_ms >= 0)
-            {
-                metric.insert("vps_rtt_p50_ms", path.rtt_p50_ms);
-                metric.insert("vps_rtt_max_ms", path.rtt_max_ms);
-            }
-        }
+            nax5InsertPathFields(metric, QStringLiteral("vps"), path_probe.window(1));
+        if (home_probe.running())
+            nax5InsertPathFields(metric, QStringLiteral("home"), home_probe.window(1));
         nax5ProcessLogWrite("nax5.metrics", QString::fromUtf8(QJsonDocument(metric).toJson(QJsonDocument::Compact)));
     }
 }
@@ -459,8 +475,22 @@ void Nax5SessionController::onDiagnosticTick()
     second.render_dropped = last_dropped_frames;
     if (backend && backend->qmlWindow())
         second.queue_depth = backend->qmlWindow()->queueDepthAverage();
+    session_totals.add(second);
     if (stream_health.add(second) && !isOperatorTest())
         emitTelemetry(QStringLiteral("STREAM_HEALTH"), stream_health.take(path_probe.window(Nax5StreamHealth::kWindowSeconds)));
+    if (!stream_stalled && session_state == Nax5GameSessionStateActive && last_frame_clock.isValid()
+        && nax5StreamStalled(stream_first_frame_seen, last_frame_clock.elapsed()))
+        stopStalledStream();
+}
+
+void Nax5SessionController::stopStalledStream()
+{
+    // Normal stop, as if the player pressed Disconnect: onStreamQuit posts /end/
+    // and uploads the report, and the console is freed for the next player.
+    qCWarning(nax5SessionLog) << "no frame decoded for" << last_frame_clock.elapsed() << "ms, stopping stream";
+    stream_stalled = true;
+    if (streamSessionAlive())
+        backend->stopSession(false);
 }
 
 Nax5BuildInfoSnapshot Nax5SessionController::buildInfoSnapshot()
@@ -497,12 +527,15 @@ Nax5BuildInfoSnapshot Nax5SessionController::buildInfoSnapshot()
     if (live || stream_connected_at.isValid() || last_dropped_frames > 0 || last_frames_lost > 0)
     {
         snapshot.has_stream_stats = true;
-        snapshot.avg_packet_loss = last_avg_packet_loss;
-        if (stream_max_packet_loss > 0)
-            snapshot.max_packet_loss = QString::number(stream_max_packet_loss, 'f', 6);
-        snapshot.dropped_frames = last_dropped_frames;
+        // Whole-session figures once 1 Hz samples exist; the last sample only before that.
+        const bool totals = session_totals.seconds() > 0;
+        snapshot.avg_packet_loss = totals ? session_totals.averagePacketLoss() : last_avg_packet_loss;
+        const double max_loss = totals ? qMax(session_totals.maxPacketLoss(), stream_max_packet_loss) : stream_max_packet_loss;
+        if (max_loss > 0)
+            snapshot.max_packet_loss = QString::number(max_loss, 'f', 6);
+        snapshot.dropped_frames = totals ? session_totals.renderDroppedTotal() : last_dropped_frames;
         snapshot.frames_lost = last_frames_lost;
-        snapshot.measured_bitrate_kbps = last_measured_bitrate_kbps;
+        snapshot.measured_bitrate_kbps = totals ? session_totals.averageBitrateKbps() : last_measured_bitrate_kbps;
     }
     if (stream_connected_at.isValid())
         snapshot.session_duration_sec = diagnostic_duration_ms / 1000;
@@ -541,10 +574,15 @@ void Nax5SessionController::play()
     if (streamSessionAlive())
         return;
 
+    setTopUpSuggested(false);
+    setRemainingSeconds(-1);
     if (!diagnostic_report_id.isEmpty() && !diagnostic_finalized)
         submitClientReport(Nax5ClientReportKindQuit);
     if (auth && auth->userId() > 0)
+    {
         nax5RecoverReports(nax5ReportQueueRoot(), auth->userId());
+        queueCrashDumps();
+    }
     diagnostic_report_id.clear();
     diagnostic_session_id.clear();
     diagnostic_finalized = false;
@@ -554,6 +592,7 @@ void Nax5SessionController::play()
     diagnostic_timer->stop();
     network_diagnostics.stop();
     path_probe.stop();
+    home_probe.stop();
     diagnostic_clock.invalidate();
     diagnostic_duration_ms = 0;
     diagnostic_last_sample_ms = 0;
@@ -566,6 +605,7 @@ void Nax5SessionController::play()
     ignore_cancel_result = false;
     stream_connected_at = QDateTime();
     stream_max_packet_loss = 0;
+    session_totals.reset();
     last_avg_packet_loss = 0;
     last_frames_lost = 0;
     last_measured_bitrate_kbps = -1;
@@ -681,10 +721,43 @@ void Nax5SessionController::dispatchTerminal(Nax5TerminalMutation mutation, bool
     pending_terminal.generation = generation;
     pending_terminal.attempts = 0;
     pending_terminal.silent = silent;
+    pending_terminal.resumed = false;
     pending_terminal.request_id = 0;
     if (pending_terminal.token.isEmpty() || pending_terminal.session_id.isEmpty())
         return;
+    if (auth && auth->userId() > 0)
+    {
+        QSettings settings(QSettings::defaultFormat(), QSettings::UserScope,
+            Nax5Runtime::settingsOrganizationName(), Nax5Runtime::settingsApplicationName());
+        nax5SaveTerminal(settings, {auth->userId(), pending_terminal.session_id, mutation, QString()});
+    }
     sendPendingTerminal();
+}
+
+bool Nax5SessionController::resumePersistedTerminal()
+{
+    if (!auth || auth->userId() <= 0 || pending_terminal.mutation != Nax5TerminalMutationNone)
+        return false;
+    QSettings settings(QSettings::defaultFormat(), QSettings::UserScope,
+        Nax5Runtime::settingsOrganizationName(), Nax5Runtime::settingsApplicationName());
+    const Nax5PersistedTerminal saved = nax5LoadTerminal(settings, auth->userId());
+    if (saved.mutation == Nax5TerminalMutationNone || saved.session_id == session_id)
+        return false;
+    qCInfo(nax5SessionLog) << "resending terminal left from previous run" << static_cast<int>(saved.mutation);
+    pending_terminal = {};
+    pending_terminal.mutation = saved.mutation;
+    pending_terminal.token = liveToken();
+    pending_terminal.session_id = saved.session_id;
+    pending_terminal.generation = generation;
+    pending_terminal.silent = true;
+    pending_terminal.resumed = true;
+    if (pending_terminal.token.isEmpty())
+    {
+        pending_terminal = {};
+        return false;
+    }
+    sendPendingTerminal();
+    return true;
 }
 
 void Nax5SessionController::sendPendingTerminal()
@@ -738,6 +811,25 @@ void Nax5SessionController::handleTerminalFinished(quint64 request_id, const Nax
         return;
     if (retryTerminalIfNeeded(result))
         return;
+    if (!nax5TerminalShouldRetry(result.error))
+    {
+        // The session is over on the server: show the play time it left.
+        setRemainingSeconds(-1);
+        if (auth)
+            auth->refreshAccount();
+        // The server gave a final answer (done, already ended, not found): nothing to resend.
+        QSettings settings(QSettings::defaultFormat(), QSettings::UserScope,
+            Nax5Runtime::settingsOrganizationName(), Nax5Runtime::settingsApplicationName());
+        nax5ClearTerminal(settings, pending_terminal.session_id);
+    }
+    if (pending_terminal.resumed)
+    {
+        qCInfo(nax5SessionLog) << "resent terminal from previous run" << static_cast<int>(mutation)
+                               << "result" << static_cast<int>(result.error);
+        pending_terminal = {};
+        syncCurrent();
+        return;
+    }
     pending_terminal.request_id = 0;
     const bool silent = ignore_cancel_result || pending_terminal.silent || shutdown_started;
     pending_terminal.mutation = Nax5TerminalMutationNone;
@@ -911,6 +1003,17 @@ void Nax5SessionController::beginDiagnosticReport()
         qCWarning(nax5SessionLog) << "cannot create durable diagnostic journal";
 }
 
+void Nax5SessionController::queueCrashDumps()
+{
+    if (!auth || auth->userId() <= 0) return;
+    // Before the summaries are packed into reports and removed.
+    applyCrashDecoderFallback();
+    const int queued = nax5QueueCrashDumps(nax5ReportQueueRoot(), auth->userId(), nax5CrashDumpDir(),
+        nax5BuildInfoText(buildInfoSnapshot()));
+    if (queued > 0)
+        qCWarning(nax5SessionLog) << "crash dumps queued for upload" << queued;
+}
+
 void Nax5SessionController::serviceDiagnosticQueue()
 {
     if (!auth || !auth->authenticated()) return;
@@ -969,6 +1072,8 @@ void Nax5SessionController::startStream()
     }
     pending_start_stream = false;
     stream_generation = generation;
+    stream_stalled = false;
+    last_frame_clock.invalidate();
     StreamSessionConnectInfo info;
     if (!nax5FillStreamSessionConnectInfo(backend->chiakiSettings(), material, &info))
     {
@@ -1037,21 +1142,35 @@ void Nax5SessionController::onReserveFinished(quint64 request_id, const Nax5Sess
     clearAssignment();
     update_url = result.update_url;
     setError(result.error);
-        if (result.error == Nax5SessionErrorNoCapacity || result.error == Nax5SessionErrorUserNotEligible || result.error == Nax5SessionErrorUnauthenticated)
+    if (result.error == Nax5SessionErrorInsufficientBalance)
+    {
+        setTopUpSuggested(true);
+        if (auth)
+            auth->refreshAccount();
+    }
+    if (result.error == Nax5SessionErrorNoCapacity || result.error == Nax5SessionErrorConsoleOffline
+        || result.error == Nax5SessionErrorUserNotEligible
+        || result.error == Nax5SessionErrorInsufficientBalance || result.error == Nax5SessionErrorSessionCooldown
+        || result.error == Nax5SessionErrorUnauthenticated)
     {
         setStatusText(errorText(result.error));
-        setState(nax5SessionReduce(session_state, result.error == Nax5SessionErrorNoCapacity ? Nax5GameSessionActionReserveNoCapacity : Nax5GameSessionActionReserveDenied));
-        if (result.error == Nax5SessionErrorNoCapacity)
-        {
-            reserve_backoff_timer->start(kNoCapacityBackoffMs);
-            emit stateChanged();
-        }
-        if (result.error != Nax5SessionErrorUnauthenticated)
+        setState(nax5SessionReduce(session_state, (result.error == Nax5SessionErrorNoCapacity || result.error == Nax5SessionErrorConsoleOffline) ? Nax5GameSessionActionReserveNoCapacity : Nax5GameSessionActionReserveDenied));
+        if (result.error == Nax5SessionErrorNoCapacity || result.error == Nax5SessionErrorConsoleOffline)
+            startReservePause(result.retry_after_seconds);
+        // No play time and the cooldown are expected answers, not failures worth a diagnostic report.
+        if (result.error != Nax5SessionErrorUnauthenticated && result.error != Nax5SessionErrorInsufficientBalance
+            && result.error != Nax5SessionErrorSessionCooldown && result.error != Nax5SessionErrorConsoleOffline)
             submitClientReport(Nax5ClientReportKindReserveFail);
         return;
     }
     setStatusText(errorText(result.error));
     setState(nax5SessionReduce(session_state, Nax5GameSessionActionReserveFailed));
+    if (result.error == Nax5SessionErrorRateLimited)
+    {
+        // The server's pause after "no console" is still running: wait it out, nothing to report.
+        startReservePause(result.retry_after_seconds);
+        return;
+    }
     submitClientReport(Nax5ClientReportKindReserveFail);
 }
 
@@ -1226,6 +1345,8 @@ void Nax5SessionController::onStreamFirstFrame()
 {
     if (stream_generation != generation)
         return;
+    // Emitted for every decoded frame: feeds the stalled-stream check in onDiagnosticTick().
+    last_frame_clock.start();
     if (stream_first_frame_seen)
         return;
     if (!backend || !backend->qmlSession())
@@ -1237,10 +1358,15 @@ void Nax5SessionController::onStreamFirstFrame()
     diagnostic_stream_connected = true;
     stream_connected_at = QDateTime::currentDateTime();
     diagnostic_clock.start();
+    last_input_clock.start();
     network_diagnostics.start(diagnostic_session_id);
     stream_health.reset();
     if (!isOperatorTest())
+    {
         path_probe.start(Nax5ApiConfig::baseUrl().host(), Nax5PathProbe::kDefaultPort);
+        // Same probe towards the home agent next to the PS5, through the router's port forward.
+        home_probe.start(material.host, Nax5PathProbe::kHomePort);
+    }
     diagnostic_timer->start();
     sampleStreamStats();
     qCInfo(nax5SessionLog) << "first decoded frame, posting connected";
@@ -1277,8 +1403,108 @@ void Nax5SessionController::onHeartbeatFinished(quint64 request_id, const Nax5Se
         return;
     if (session_state != Nax5GameSessionStateActive)
         return;
+    if (nax5HeartbeatSessionClosed(result.error))
+    {
+        endSessionClosedByBackend(result.reason);
+        return;
+    }
+    if (result.error == Nax5SessionErrorNone)
+        setRemainingSeconds(result.remaining_seconds);
     sampleStreamStats();
     scheduleHeartbeat(result.error == Nax5SessionErrorNone ? kHeartbeatIntervalMs : kHeartbeatRetryMs);
+}
+
+int Nax5SessionController::retrySeconds() const
+{
+    return reserve_backoff_timer->isActive() ? (reserve_backoff_timer->remainingTime() + 999) / 1000 : 0;
+}
+
+void Nax5SessionController::startReservePause(qint64 retry_after_seconds)
+{
+    reserve_backoff_timer->start(nax5ReserveRetryPauseMs(retry_after_seconds));
+    retry_tick_timer->start();
+    emit retryChanged();
+    emit stateChanged();
+}
+
+void Nax5SessionController::applyCrashDecoderFallback()
+{
+#ifdef Q_OS_WIN
+    if (!backend || !backend->chiakiSettings())
+        return;
+    const QDir dumps(nax5CrashDumpDir());
+    for (const QString &name : dumps.entryList({QStringLiteral("NAX5-*.txt")}, QDir::Files))
+    {
+        QFile file(dumps.filePath(name));
+        if (!file.open(QIODevice::ReadOnly))
+            continue;
+        QString module;
+        for (const QByteArray &line : file.readAll().split('\n'))
+            if (line.startsWith("fault_module="))
+                module = QString::fromUtf8(line.mid(13)).trimmed();
+        const QString current = backend->chiakiSettings()->GetHardwareDecoder();
+        const QString next = nax5DecoderAfterCrash(current, module);
+        if (next.isEmpty())
+            continue;
+        backend->chiakiSettings()->SetHardwareDecoder(next);
+        qCWarning(nax5SessionLog) << "decoder switched after a crash in the video driver" << current << "->" << next;
+        setStatusText(QStringLiteral("После сбоя видеодрайвера декодер переключён на Direct3D. Нажмите «Играть»."));
+        return;
+    }
+#endif
+}
+
+QString Nax5SessionController::remainingText() const
+{
+    return remaining_seconds < 0 ? QString() : nax5FormatPlayTime(remaining_seconds);
+}
+
+void Nax5SessionController::setRemainingSeconds(qint64 seconds)
+{
+    const int threshold = nax5LowTimeThreshold(remaining_seconds, seconds);
+    if (remaining_seconds != seconds)
+    {
+        remaining_seconds = seconds;
+        emit playTimeChanged();
+    }
+    if (threshold != 0)
+    {
+        // Always emitted, even with the same text: the view shows it again.
+        time_notice = nax5LowTimeNotice(threshold);
+        time_notice_ms = nax5LowTimeNoticeMs(threshold);
+        time_notice_last = threshold == 60;
+        emit timeNoticeChanged();
+    }
+}
+
+void Nax5SessionController::setTopUpSuggested(bool suggested)
+{
+    if (top_up_suggested == suggested)
+        return;
+    top_up_suggested = suggested;
+    emit playTimeChanged();
+}
+
+void Nax5SessionController::endSessionClosedByBackend(const QString &reason)
+{
+    // The backend already ended this session (admin, expiry) and may hand the
+    // console to someone else: stop streaming instead of heartbeating a 404 forever.
+    qCWarning(nax5SessionLog) << "heartbeat: session closed by backend, stopping stream";
+    // New generation: onStreamQuit still uploads the quit report but posts no /end/.
+    bumpGeneration();
+    heartbeat_timer->stop();
+    heartbeat_request_id = 0;
+    discardMaterial();
+    clearAssignment();
+    setError(Nax5SessionErrorNone);
+    setStatusText(nax5SessionClosedText(reason));
+    setRemainingSeconds(-1);
+    setTopUpSuggested(nax5SessionClosedForBalance(reason));
+    if (auth)
+        auth->refreshAccount();
+    setState(nax5SessionReduce(session_state, Nax5GameSessionActionStreamEnded));
+    if (streamSessionAlive())
+        backend->stopSession(false);
 }
 
 static Nax5SessionError errorFromQuitReason(ChiakiQuitReason reason)
@@ -1299,10 +1525,10 @@ static Nax5SessionError errorFromQuitReason(ChiakiQuitReason reason)
 
 void Nax5SessionController::onStreamQuit(ChiakiQuitReason reason, const QString &reason_str)
 {
-    Q_UNUSED(reason_str);
     if (sender() && diagnostic_stream && sender() != diagnostic_stream.data()) return;
     network_diagnostics.stop();
     path_probe.stop();
+    home_probe.stop();
     sampleStreamStats();
     if (diagnostic_clock.isValid()) diagnostic_duration_ms = diagnostic_clock.elapsed();
     diagnostic_clock.invalidate();
@@ -1330,7 +1556,8 @@ void Nax5SessionController::onStreamQuit(ChiakiQuitReason reason, const QString 
     qCInfo(nax5SessionLog) << "stream quit"
                            << "reason" << static_cast<int>(reason)
                            << (handshake_timeout ? "timeout" : "other")
-                           << (connected_this_play ? "connected" : "never-connected");
+                           << (connected_this_play ? "connected" : "never-connected")
+                           << reason_str;
     discardMaterial();
     if (session_state == Nax5GameSessionStateIdle
         || session_state == Nax5GameSessionStateError
@@ -1343,7 +1570,11 @@ void Nax5SessionController::onStreamQuit(ChiakiQuitReason reason, const QString 
         if (mutation == Nax5TerminalMutationEnd)
             reportEnd();
         setState(nax5SessionReduce(session_state, Nax5GameSessionActionStreamEnded));
-        setStatusText(QString());
+        // The console ended the stream itself: somebody chose rest mode or power off on it.
+        const bool console_shut_down = reason == CHIAKI_QUIT_REASON_STREAM_CONNECTION_REMOTE_SHUTDOWN;
+        setStatusText(stream_stalled ? QStringLiteral("Консоль перестала передавать изображение")
+            : console_shut_down ? QStringLiteral("Консоль выключили или перевели в режим покоя. Пожалуйста, не выключайте её: после игры просто закройте лаунчер.")
+            : QString());
         operator_test_active = false;
         clearAssignment();
         return;
