@@ -3,6 +3,10 @@
 static QString productMessage(Nax5SessionError error)
 {
     switch (error) {
+    case Nax5SessionErrorUdpSize:
+        return QStringLiteral("Сеть отклонила слишком большой UDP-пакет. Попробуйте другую сеть и нажмите «Играть».");
+    case Nax5SessionErrorTcpTimeout:
+        return QStringLiteral("Консоль не ответила на TCP-подключение. Подождите и повторите запуск.");
     case Nax5SessionErrorNoCapacity:
         return QStringLiteral("Консоль сейчас занята.\nЛаунчер сообщит здесь, когда она освободится.");
     case Nax5SessionErrorUserNotEligible:

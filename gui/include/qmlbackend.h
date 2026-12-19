@@ -1,5 +1,8 @@
 #pragma once
 
+// Capture renderer and QML failures before QmlMainWindow initializes the graphics backend.
+void nax5InstallEarlyGuiLogging();
+
 #include "streamsession.h"
 #include "discoverymanager.h"
 #include "qmlmainwindow.h"
@@ -164,7 +167,7 @@ public:
     void psnConnector();
 
     void createSession(const StreamSessionConnectInfo &connect_info);
-    bool sendMaterialWakeup(const QString &host, const QByteArray &regist_key, bool ps5);
+    bool sendMaterialWakeup(const QString &host, const QByteArray &regist_key, bool ps5, uint16_t port);
 
     void psnSessionStart();
 

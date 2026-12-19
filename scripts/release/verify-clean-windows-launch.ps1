@@ -7,8 +7,10 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-function Stop-ChiakiIfRunning {
-    Get-Process -Name chiaki -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+function Assert-ChiakiStopped {
+    if (Get-Process -Name chiaki -ErrorAction SilentlyContinue) {
+        throw "Existing chiaki process, refusing to interrupt it"
+    }
     Start-Sleep -Seconds 1
 }
 
@@ -29,13 +31,14 @@ function Test-ChiakiLaunch {
         throw "FFmpeg DLLs missing next to chiaki.exe in $AppDir"
     }
 
-    Stop-ChiakiIfRunning
+    Assert-ChiakiStopped
 
     $systemRoot = $env:SystemRoot
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = $chiaki
     $psi.WorkingDirectory = $AppDir
     $psi.UseShellExecute = $false
+    $psi.EnvironmentVariables['NAX5_API_BASE_URL'] = 'http://127.0.0.1:9'
     $psi.EnvironmentVariables['PATH'] = "$AppDir;$systemRoot\System32;$systemRoot"
     foreach ($name in @('MSYSTEM', 'MSYS', 'MINGW_PREFIX', 'MSYSTEM_PREFIX', 'PKG_CONFIG_PATH', 'CHERE_INVOKING')) {
         $psi.EnvironmentVariables.Remove($name)
@@ -68,7 +71,7 @@ function Test-ChiakiLaunch {
     try {
         $proc.WaitForExit(10000) | Out-Null
     } catch {
-        Stop-ChiakiIfRunning
+        Assert-ChiakiStopped
     }
     Write-Host "CLEAN_LAUNCH_OK dir=$AppDir pid=$($proc.Id)"
 }
@@ -90,21 +93,34 @@ if ($InstallerExe) {
             '/VERYSILENT',
             '/SUPPRESSMSGBOXES',
             '/NORESTART',
+            '/CURRENTUSER',
+            '/NAX5SMOKE=1',
+            '/GROUP=NAX5-Smoke',
             "/DIR=`"$dest`""
         ) -Wait -PassThru
         if ($setup.ExitCode -ne 0) {
             throw "Inno installer exited $($setup.ExitCode)"
         }
+        $linkPath = Join-Path ([Environment]::GetFolderPath('Programs')) 'NAX5-Smoke\NAX5 (OpenGL).lnk'
+        if (!(Test-Path -LiteralPath $linkPath)) { throw "OpenGL shortcut missing" }
+        $link = (New-Object -ComObject WScript.Shell).CreateShortcut($linkPath)
+        # TEMP may use an 8.3 user name while WScript expands the shortcut.
+        $fs = New-Object -ComObject Scripting.FileSystemObject
+        $expected = $fs.GetFile((Join-Path $dest 'chiaki.exe')).ShortPath
+        if ($link.Arguments -ne '--opengl' -or $fs.GetFile($link.TargetPath).ShortPath -ne $expected) {
+            throw "Wrong OpenGL shortcut"
+        }
+        Write-Host "OPENGL_SHORTCUT_OK"
         Test-ChiakiLaunch -AppDir $dest
+    } finally {
+        Assert-ChiakiStopped
         $unins = Get-ChildItem -LiteralPath $dest -Filter 'unins*.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
         if ($unins) {
             $uninstall = Start-Process -FilePath $unins.FullName -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') -Wait -PassThru
             if ($uninstall.ExitCode -ne 0) {
-                Write-Warning "uninstall exited $($uninstall.ExitCode)"
+                throw "uninstall exited $($uninstall.ExitCode)"
             }
         }
-    } finally {
-        Stop-ChiakiIfRunning
         if (Test-Path -LiteralPath $dest) {
             Remove-Item -LiteralPath $dest -Recurse -Force -ErrorAction SilentlyContinue
         }

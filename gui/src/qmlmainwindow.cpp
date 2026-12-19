@@ -4,6 +4,7 @@
 #include "chiaki/log.h"
 #include "chiaki/time.h"
 #include "streamsession.h"
+#include "nax5/nax5processlog.h"
 
 #include <qpa/qplatformnativeinterface.h>
 
@@ -1445,7 +1446,10 @@ void QmlMainWindow::doneOpenGLContextCurrent()
 
 void QmlMainWindow::init(Settings *settings, bool exit_app_on_stream_exit)
 {
-    render_backend = settings->GetRenderBackend();
+    render_backend = QCoreApplication::instance()->property("nax5ForceOpenGL").toBool()
+        ? RenderBackend::OpenGL : settings->GetRenderBackend();
+    nax5ProcessLogWrite("nax5.renderer", render_backend == RenderBackend::OpenGL
+        ? QStringLiteral("requested backend=opengl") : QStringLiteral("requested backend=vulkan"));
     setSurfaceType(render_backend == RenderBackend::Vulkan ? QWindow::VulkanSurface : QWindow::OpenGLSurface);
     qparams = {};
     qparams.drift_compensation = 1e-3;
@@ -1682,6 +1686,8 @@ vulkan_setup_done:
     }
 
 renderer_backend_ready:
+    nax5ProcessLogWrite("nax5.renderer", render_backend == RenderBackend::OpenGL
+        ? QStringLiteral("initialized backend=opengl") : QStringLiteral("initialized backend=vulkan"));
     struct pl_cache_params cache_params = {
         .log = placebo_log,
         .max_total_size = 10 << 20, // 10 MB
