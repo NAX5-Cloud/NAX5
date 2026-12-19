@@ -1,21 +1,39 @@
 # NAX5
 
-С клиентом NAX5 для Windows x64 можно играть удалённо на физической PlayStation 5.
+Клиент NAX5 для удалённой игры на физической PlayStation 5.
 
-## Alpha 0.5 Build 17
+## Alpha 0.5 Build 17 для Windows x64
 
-**Build 17 проходит тестирование.** [Исходный код сборки](https://github.com/NAX5-Cloud/NAX5/tree/5b98c10275642364827af83a95e2dcec48f1f3be) уже доступен. Установщик пока не опубликован.
+[Скачать NAX5-windows.zip](https://github.com/NAX5-Cloud/NAX5/releases/download/alpha-0.5-build-17/NAX5-windows.zip) · [Что изменилось](https://github.com/NAX5-Cloud/NAX5/releases/tag/alpha-0.5-build-17) · [Все версии](https://github.com/NAX5-Cloud/NAX5/releases)
 
-В Build 17 для новых профилей по умолчанию выбран OpenGL. Если окно пустое или приложение закрывается при запуске, закройте NAX5 и выберите **Пуск → NAX5 (OpenGL)**. Этот ярлык запускает тот же клиент и сохраняет ваши настройки для следующего обычного запуска.
+Для игры нужны Windows 10 или 11 (x64), геймпад, стабильное подключение к интернету и аккаунт [NAX5](https://www.cloudgta6.com/). Для Full HD рекомендуем 15–20 Мбит/с и подключение по кабелю или Wi-Fi 5 ГГц.
 
-## Скачать для Windows x64
+1. Зарегистрируйтесь на сайте и подтвердите почту.
+2. Распакуйте ZIP и запустите `NAX5.exe`.
+3. Войдите с теми же почтой и паролем, что на сайте, и нажмите «Играть».
 
-[Скачать Alpha 0.5 Build 16 (NAX5-windows.zip)](https://github.com/NAX5-Cloud/NAX5/releases/download/alpha-0.5-build-16/NAX5-windows.zip)
+Добавлять PS5 вручную, указывать IP, PIN или токен PSN не нужно.
 
-Распакуйте архив и запустите `NAX5.exe`. Войдите с теми же почтой и паролем, что на [сайте NAX5](https://www.cloudgta6.com/), затем нажмите «Играть».
+### Если окно пустое или клиент закрывается при запуске
 
-Не нужно добавлять PS5 вручную, указывать IP, PIN или токен PSN.
+Закройте NAX5. Если окно зависло, завершите свой процесс `chiaki.exe` в диспетчере задач. В меню «Пуск» выберите **NAX5 (OpenGL)**. Этот ярлык включает OpenGL на один запуск. Чтобы оставить OpenGL, выберите его в настройках видео. В новых профилях OpenGL уже включён. Для HDR нужен Vulkan.
 
-## Лицензия
+### Проверка загрузки
 
-NAX5 основан на [chiaki-ng](https://github.com/streetpea/chiaki-ng) v1.10.0. Условия и сторонние лицензии: [COPYING](COPYING), [LICENSES](LICENSES), [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+Сборка не подписана, поэтому Windows SmartScreen может показать предупреждение. Чтобы проверить файл, выполните в папке загрузки команду PowerShell `Get-FileHash .\NAX5-windows.zip -Algorithm SHA256`. Если результат отличается, не запускайте установщик.
+
+SHA-256 архива Build 17
+
+```text
+bcd671bd48bec1df0b58e03a72df4b30c907f522afdbc4e41e18444bcf72cd24
+```
+
+## Поддержка
+
+[Чат поддержки](https://t.me/+SIDn9T3yD5kyMjhi) · [Сообщить об ошибке](https://github.com/NAX5-Cloud/NAX5/issues) · [Известные проблемы](KNOWN-ISSUES.md)
+
+## Исходный код и лицензия
+
+[Исходники Build 17](https://github.com/NAX5-Cloud/NAX5/tree/alpha-0.5-build-17) основаны на [chiaki-ng](https://github.com/chiaki-ng/chiaki-ng) v1.10.0. Код распространяется по AGPL-3.0. См. [COPYING](COPYING), [LICENSES](LICENSES) и [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+[Руководство разработчика](NAX5.md) · [Поддержка форка](FORK-MAINTENANCE.md) · [Upstream](UPSTREAM.md)
