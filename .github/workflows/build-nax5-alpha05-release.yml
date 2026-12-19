@@ -1,16 +1,17 @@
-name: Build NAX5 Alpha 0.5 release
+name: NAX5 Windows x64
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [task4-auto-remote-play]
   push:
     branches:
       - task4-auto-remote-play
     paths:
+      - 'VERSION'
       - 'gui/**'
       - 'lib/**'
-      - 'scripts/release/**'
-      - 'scripts/nax5-windows-user.iss'
-      - 'scripts/deploy-windows-msys2.sh'
+      - 'scripts/**'
       - 'CMakeLists.txt'
       - '.github/workflows/build-nax5-alpha05-release.yml'
 
@@ -34,19 +35,19 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
+          persist-credentials: false
 
       - uses: msys2/setup-msys2@v2
         with:
           msystem: mingw64
           update: true
-          install: git make unzip zip
+          install: git make unzip zip diffutils
           pacboy: >-
             cc:p
             cmake:p
             curl:p
             fast_float:p
             fftw:p
-            hidapi:p
             json-c:p
             libevent:p
             lcms2:p
@@ -64,7 +65,7 @@ jobs:
             python-psutil:p
             python-glad:p
             python-jinja:p
-            python-pip:p
+            python-protobuf:p
             qt6-base:p
             qt6-declarative:p
             qt6-svg:p
@@ -74,17 +75,15 @@ jobs:
             vulkan:p
             vulkan-headers:p
 
-      - name: Install python protobuf
-        run: pip install protobuf
+      - name: Test BIG fragmentation
+        run: python scripts/tests/big-send.py
 
       - name: Install Inno Setup
         shell: pwsh
         run: choco install innosetup -y --no-progress
 
       - name: Prepare MSYS2 media stack
-        run: |
-          SKIP_PACMAN=1 bash scripts/release/setup-msys2-build-env.sh
-          rm -rf SDL3-* ffmpeg-n7.1-latest-win64-gpl-shared-7.1*
+        run: SKIP_PACMAN=1 bash scripts/release/setup-msys2-build-env.sh
 
       - name: Build Alpha 0.5 user pack
         env:

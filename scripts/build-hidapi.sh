@@ -13,10 +13,14 @@ fi
 cd hidapi || exit 1
 git checkout $TAG || exit 1
 DIR=./build || exit 1
-cmake  -DCMAKE_BUILD_TYPE=Release \
-       -DCMAKE_INSTALL_PREFIX="/usr" \
+generator=()
+if [[ -n "${MSYSTEM:-}" ]]; then
+    generator=(-G Ninja)
+fi
+cmake "${generator[@]}" -DCMAKE_BUILD_TYPE=Release \
+       -DCMAKE_INSTALL_PREFIX="${INSTALL_PREFIX:-/usr}" \
        -DHIDAPI_WITH_LIBUSB=FALSE \
        -S . \
-       -B $DIR
+       -B $DIR || exit 1
 cmake --build $DIR --config Release || exit 1
 cmake --install $DIR || exit 1

@@ -13,7 +13,7 @@ fi
 if [[ "${SKIP_PACMAN:-0}" != "1" ]]; then
   pacman -Syu --noconfirm
   pacman -S --needed --noconfirm \
-  git make unzip zip \
+  git make unzip zip diffutils \
   mingw-w64-x86_64-toolchain \
   mingw-w64-x86_64-cmake \
   mingw-w64-x86_64-ninja \
@@ -24,7 +24,6 @@ if [[ "${SKIP_PACMAN:-0}" != "1" ]]; then
   mingw-w64-x86_64-opus \
   mingw-w64-x86_64-speexdsp \
   mingw-w64-x86_64-fftw \
-  mingw-w64-x86_64-hidapi \
   mingw-w64-x86_64-json-c \
   mingw-w64-x86_64-libevent \
   mingw-w64-x86_64-miniupnpc \
@@ -51,6 +50,11 @@ fi
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
+
+# HIDAPI is no longer packaged for MINGW64. Keep the same native controller support.
+if ! pkg-config --exists hidapi; then
+  INSTALL_PREFIX=/mingw64 bash scripts/build-hidapi.sh .
+fi
 
 if [[ ! -f /mingw64/bin/avcodec-61.dll ]]; then
   curl -LO https://github.com/streetpea/FFmpeg-Builds/releases/download/latest/ffmpeg-n7.1-latest-win64-gpl-shared-7.1.zip
