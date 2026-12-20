@@ -1,16 +1,13 @@
 name: NAX5 product checks
 
 on:
+  workflow_dispatch:
   pull_request:
     branches:
-      - main
       - task4-auto-remote-play
-      - nax5-alpha-0.1
   push:
     branches:
-      - main
       - task4-auto-remote-play
-      - nax5-alpha-0.1
 
 permissions:
   contents: read
@@ -39,5 +36,9 @@ jobs:
           $script = Get-Content scripts/release/build-alpha05-user-pack.sh -Raw
           if ($script -notmatch 'NAX5-Alpha-0\.5-Windows-x64\.zip') { throw 'missing Alpha 0.5 zip name' }
           if ($script -notmatch 'NAX5-windows-installer\.exe') { throw 'missing NAX5 installer name' }
-          if ($script -notmatch 'alpha-0\.5-build-1') { throw 'missing Alpha 0.5 release tag' }
+          $version = (Get-Content VERSION -Raw).Trim()
+          if ($version -cnotmatch '^alpha-0\.5-build-[1-9][0-9]*(?:[+-][0-9A-Za-z.-]+)?$') { throw 'Invalid VERSION' }
+          if ($script -notmatch '(?m)^RELEASE_TAG=.*\$ROOT/VERSION' -or !$script.Contains('release: ${RELEASE_TAG}')) { throw 'BUILD-INFO must use VERSION' }
+          if (!$script.Contains('NAX5-windows.zip')) { throw 'Missing user ZIP' }
+          Write-Host "Verified $version"
           if ($script -match 'alpha-0\.1') { throw 'stale Alpha 0.1 reference in build script' }

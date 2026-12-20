@@ -26,6 +26,8 @@ CHIAKI_EXPORT const char *chiaki_error_string(ChiakiErrorCode code)
 			return "Thread error";
 		case CHIAKI_ERR_MEMORY:
 			return "Memory error";
+		case CHIAKI_ERR_DATAGRAM_TOO_LARGE:
+			return "UDP datagram too large";
 		case CHIAKI_ERR_NETWORK:
 			return "Network error";
 		case CHIAKI_ERR_CONNECTION_REFUSED:

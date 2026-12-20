@@ -602,6 +602,10 @@ static const QMap<RenderBackend, QString> render_backend_values = {
 #if defined(Q_OS_MACOS) && QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
 // Default to OpenGL on macOS with Qt >= 6.10 due to MoltenVK bug
 static const RenderBackend render_backend_default = RenderBackend::OpenGL;
+#elif defined(Q_OS_WIN)
+// A Vulkan device can initialize successfully while libplacebo leaves the launcher blank.
+// Start with the renderer that lets users reach login; Vulkan remains an explicit option.
+static const RenderBackend render_backend_default = RenderBackend::OpenGL;
 #else
 static const RenderBackend render_backend_default = RenderBackend::Vulkan;
 #endif

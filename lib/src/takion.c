@@ -498,7 +498,16 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_takion_send_raw(ChiakiTakion *takion, const
 	int r = send(takion->sock, buf, buf_size, 0);
 	if(r < 0)
 	{
-		CHIAKI_LOGE(takion->log, "Takion failed to send raw: " CHIAKI_SOCKET_ERROR_FMT, CHIAKI_SOCKET_ERROR_VALUE);
+#ifdef _WIN32
+		const int socket_error = WSAGetLastError();
+		const bool too_large = socket_error == WSAEMSGSIZE;
+#else
+		const int socket_error = errno;
+		const bool too_large = socket_error == EMSGSIZE;
+#endif
+		CHIAKI_LOGE(takion->log, "Takion failed to send raw: %d bytes=%zu", socket_error, buf_size);
+		if(too_large)
+			return CHIAKI_ERR_DATAGRAM_TOO_LARGE;
 		return CHIAKI_ERR_NETWORK;
 	}
 	return CHIAKI_ERR_SUCCESS;

@@ -33,8 +33,10 @@ Developer guide: [NAX5.md](NAX5.md).
 
 Checked against `nax5-baseline` (chiaki-ng v1.10.0) with
 `git diff nax5-baseline <ref> -- lib gui/src/streamsession.cpp gui/include/streamsession.h gui/src/settings.cpp gui/src/host.cpp`.
-State at build 16: `lib/`, `gui/src/settings.cpp` and `gui/src/host.cpp` are unchanged. `streamsession.cpp` and
-its header differ as follows; builds 15 and 16 added nothing here.
+State at build 16: `lib/`, `gui/src/settings.cpp` and `gui/src/host.cpp` are unchanged. The next Windows build
+changes only the default renderer in `gui/src/settings.cpp` as documented in
+[the renderer decision](docs/research/vulkan-black-launcher.md#решение-для-nax5).
+`streamsession.cpp` and its header differ as follows; builds 15 and 16 added nothing here.
 
 | Since | Change | Affects a release build |
 | --- | --- | --- |
@@ -47,3 +49,29 @@ Other upstream GUI files changed outside the product directories: `gui/src/qmlba
 (creates the NAX5 controllers, transient connect info, operator-only sleep), `gui/src/main.cpp` (crash handler,
 single instance, product identity), `gui/src/qmlsettings.cpp` (suspend action forced to "nothing" in product
 mode), `gui/src/qmlmainwindow.cpp` (window title).
+
+## Build 17 decision
+
+Based on 463a2cf1, including its v2 direct ports. Keep the existing session and
+wire protocol. A failed Takion send consumes a sequence number before send().
+Continuing the BIG loop loses the error and cannot fill the gap. Abort through
+the existing disconnect path. Capture the socket error before logging, append
+a local error code and pass detail via reason_str, retaining numeric quit IDs.
+The direct TCP timeout detail applies only after connect exhausts destinations.
+No reconnect, second reservation, MTU override or changes to PSN registration.
+Run python scripts/tests/big-send.py from the root with MinGW gcc on PATH.
+
+Windows defaults to OpenGL for a missing preference. --opengl overrides the
+window backend for this process only, before creating Vulkan resources. The
+Start menu shortcut works even if no QML frame appears. Close a blank process
+first (Task Manager if needed). No crash marker or restart loop. An explicit
+Vulkan preference remains available for HDR. Revert the candidate commit to
+restore the 16.1 behaviour.
+
+The existing direct retry timer may outlive cancellation and silently replace
+a BIG error with a later failure. In StreamSession keep its original 20 s
+window, check again at dispatch and skip oversized datagrams. Join the finished
+attempt before reuse and clear stale reason text in session.c. No new Play,
+API call or billing transition. The release installer uses a different AppId
+and program group only for silent /NAX5SMOKE=1. Inno requires language and
+privilege selection to be evaluated anew with a dynamic AppId.

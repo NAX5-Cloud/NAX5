@@ -19,6 +19,7 @@ int main(int argc, char *argv[]) { return real_main(argc, argv); }
 #include <controllermanager.h>
 #include <discoverymanager.h>
 #include <qmlmainwindow.h>
+#include <qmlbackend.h>
 #include "nax5/nax5crashhandler.h"
 #ifdef NAX5_STREAM_REPLAY
 #include "nax5/nax5streamreplay.h"
@@ -183,7 +184,10 @@ int real_main(int argc, char *argv[])
 	QCommandLineOption passcode_option("passcode", "Automatically send your PlayStation login passcode (only affects users with a login passcode set on their PlayStation console).", "passcode");
 	parser.addOption(passcode_option);
 
+	QCommandLineOption opengl_option("opengl", "Use OpenGL for this launch without changing the saved renderer.");
+	parser.addOption(opengl_option);
 	parser.process(app);
+	app.setProperty("nax5ForceOpenGL", parser.isSet(opengl_option));
 	QStringList args = parser.positionalArguments();
 
 	Settings settings(parser.isSet(profile_option) ? parser.value(profile_option) : QString());
@@ -342,6 +346,7 @@ int real_main(int argc, char *argv[])
 
 int RunMain(QGuiApplication &app, Settings *settings, bool exit_app_on_stream_exit)
 {
+	nax5InstallEarlyGuiLogging();
 	QmlMainWindow main_window(settings, exit_app_on_stream_exit);
 	main_window.show();
 	return app.exec();
@@ -349,6 +354,7 @@ int RunMain(QGuiApplication &app, Settings *settings, bool exit_app_on_stream_ex
 
 int RunStream(QGuiApplication &app, const StreamSessionConnectInfo &connect_info)
 {
+	nax5InstallEarlyGuiLogging();
 	QmlMainWindow main_window(connect_info);
 	main_window.show();
 	return app.exec();

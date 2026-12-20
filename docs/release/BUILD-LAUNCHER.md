@@ -68,6 +68,10 @@ bash scripts/release/package-alpha05-only.sh
 артефакт нельзя считать release-verified, пока smoke test не выполнен отдельно
 на чистом Windows-профиле.
 
+### Проверка рендерера перед следующим выпуском
+
+На чистом Windows-профиле без `settings/render_backend` запустить NAX5 и убедиться, что форма входа видна, а в настройках выбран OpenGL. Повторить вход и короткий SDR-стрим на NVIDIA, AMD и Intel. Отдельно сохранить `vulkan` в настройках, перезапустить и проверить, что явный выбор сохранился. При принудительном сбое Vulkan проверить, что локальный `nax5_*.log` содержит раннее предупреждение `chiaki.gui` или libplacebo, даже до входа в аккаунт. HDR проверить только при явном Vulkan: OpenGL в этой версии не поддерживает HDR. Решение и источник проблемы: [vulkan-black-launcher.md](../research/vulkan-black-launcher.md).
+
 ## Проверка результата
 
 ```bash
@@ -112,3 +116,7 @@ Expand-Archive artifacts\alpha-0.5\NAX5-windows.zip -DestinationPath $env:TEMP\n
 | `Inno Setup 6 ISCC.exe is required` | поставьте Inno Setup 6 и повторите |
 | `chiaki.exe exited immediately` | missing DLL на чистом PATH; смотрите `objdump -p chiaki.exe` |
 | `Refusing to build a release tag with a dirty worktree` | закоммитьте или stash изменения |
+
+### Build 17
+
+Если окно пустое, закройте NAX5. При зависании завершите свой chiaki.exe через диспетчер задач. Откройте «Пуск» → «NAX5 (OpenGL)». Ярлык действует на один запуск. Чтобы сохранить OpenGL, выберите его в настройках видео. HDR требует Vulkan.

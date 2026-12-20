@@ -24,14 +24,16 @@
   Str(Local[0]) + "." + Str(Local[1]) + "." + Str(Local[2])
 
 [Setup]
-AppId={{A1D5E8B2-4C73-4F90-8E16-9B2A5C7D4E01}
+UsePreviousLanguage=no
+UsePreviousPrivileges=no
+AppId={code:ProductId}
 AppName={#MyAppName}
-AppVersion={#MyAppVersion}
+AppVersion={#GetStringFileInfo(MyAppExe, "ProductVersion")}
 AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}
 DefaultDirName={localappdata}\Programs\{#MyAppName}
-DefaultGroupName={#MyAppName}
+DefaultGroupName={code:ProductGroup}
 ; Qt 6 (bundled 6.11) runs on Windows 10 1809 (build 17763) and later.
 MinVersion=10.0.17763
 ArchitecturesAllowed=x64compatible
@@ -63,6 +65,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Source: "{#MyAppPath}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
+Name: "{group}\{#MyAppName} (OpenGL)"; Filename: "{app}\{#MyAppExeName}"; Parameters: "--opengl"; WorkingDir: "{app}"
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Tasks: desktopicon
 
@@ -78,3 +81,19 @@ Root: HKLM; Subkey: "SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDum
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+function ProductId(Param: String): String;
+begin
+  { Silent release verification must never take ownership of an installed copy. }
+  Result := '{A1D5E8B2-4C73-4F90-8E16-9B2A5C7D4E01}';
+  if WizardSilent and (ExpandConstant('{param:NAX5SMOKE|0}') = '1') then
+    Result := '{4FF22849-7E19-4521-B76D-784899B47F67}';
+end;
+
+function ProductGroup(Param: String): String;
+begin
+  Result := 'NAX5';
+  if WizardSilent and (ExpandConstant('{param:NAX5SMOKE|0}') = '1') then
+    Result := 'NAX5-Smoke';
+end;

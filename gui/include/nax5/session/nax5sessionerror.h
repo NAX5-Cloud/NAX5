@@ -23,7 +23,9 @@ enum Nax5SessionError
     Nax5SessionErrorClientUpdateRequired,
     Nax5SessionErrorInsufficientBalance,
     Nax5SessionErrorSessionCooldown,
-    Nax5SessionErrorConsoleOffline
+    Nax5SessionErrorConsoleOffline,
+    Nax5SessionErrorUdpSize,
+    Nax5SessionErrorTcpTimeout
 };
 
 QString nax5SessionErrorMessage(Nax5SessionError error);

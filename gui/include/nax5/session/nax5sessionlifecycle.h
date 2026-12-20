@@ -31,6 +31,7 @@ bool nax5TerminalShouldRetry(Nax5SessionError error);
 int nax5TerminalRetryDelayMs(int attempt);
 // Pause before chiaki re-requests a Remote Play session that failed to start
 // (e.g. the console is still releasing the previous one: "Remote is already in use").
+bool nax5CanRetryStream(qint64 elapsed_ms, bool stopped, const QString &detail);
 int nax5StreamRetryDelayMs(qint64 elapsed_since_first_attempt_ms);
 // A console that enters rest mode or drops off the network can stop streaming
 // without a disconnect; chiaki then keeps the session open forever. The product
