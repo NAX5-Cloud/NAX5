@@ -28,7 +28,7 @@ bcd671bd48bec1df0b58e03a72df4b30c907f522afdbc4e41e18444bcf72cd24
 
 ## Поддержка
 
-[Чат поддержки](https://t.me/+SIDn9T3yD5kyMjhi) · [Сообщить об ошибке](https://github.com/NAX5-Cloud/NAX5/issues) · [Известные проблемы](KNOWN-ISSUES.md)
+ · [Сообщить об ошибке](https://github.com/NAX5-Cloud/NAX5/issues) · [Известные проблемы](KNOWN-ISSUES.md)
 
 ## Исходный код и лицензия
 
