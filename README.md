@@ -6,13 +6,11 @@
 
 [Скачать NAX5-windows.zip](https://github.com/NAX5-Cloud/NAX5/releases/download/alpha-0.5-build-17/NAX5-windows.zip) · [Что изменилось](https://github.com/NAX5-Cloud/NAX5/releases/tag/alpha-0.5-build-17) · [Все версии](https://github.com/NAX5-Cloud/NAX5/releases)
 
-Для игры нужны Windows 10 или 11 (x64), геймпад, стабильное подключение к интернету и аккаунт [NAX5](https://www.cloudgta6.com/). Для Full HD рекомендуем 15–20 Мбит/с и подключение по кабелю или Wi-Fi 5 ГГц.
+Для игры нужны Windows 10 или 11 (x64), геймпад, стабильное подключение к интернету и аккаунт [NAX5](https://www.cloudgta6.com/)
 
 1. Зарегистрируйтесь на сайте и подтвердите почту.
 2. Распакуйте ZIP и запустите `NAX5.exe`.
 3. Войдите с теми же почтой и паролем, что на сайте, и нажмите «Играть».
-
-Добавлять PS5 вручную, указывать IP, PIN или токен PSN не нужно.
 
 ### Если окно пустое или клиент закрывается при запуске
 
