@@ -306,14 +306,25 @@ static void test_queue_recovery_and_sanitization()
     const QString b = nax5BeginReport(root, 2, QStringLiteral("session-B"), QStringLiteral("version=test\n"), {{log.fileName(), 0}});
     nax5RecoverReports(root, 1);
     expect(nax5CaptureReports(root, 1, 4), "crash journal recovers on next login");
+    // Filesystem timestamps can tie. Exercise a manifest-first delivery explicitly.
+    QFile finalPart(QDir(root).filePath(a + QStringLiteral("-00000001.part")));
+    expect(finalPart.open(QIODevice::ReadWrite)
+        && finalPart.setFileTime(QDateTime::currentDateTime().addSecs(-60), QFileDevice::FileModificationTime),
+        "age recovery manifest fixture");
+    finalPart.close();
     const auto part = nax5NextReportPart(root, 1);
-    expect(!part.archive.contains("DO-NOT-UPLOAD") && !part.archive.contains("SECRET-TOKEN"), "archive sanitizes credentials before durable storage");
-    expect(part.archive.contains("normal-stream-line"), "sanitization preserves diagnostic content");
+    expect(part.path == finalPart.fileName(), "recovery test delivers manifest first");
     expect(part.kind == QStringLiteral("crash"), "recovered report marked unclean exit");
     expect(QFile::exists(QDir(root).filePath(b + QStringLiteral(".journal"))), "recovery does not consume another account's journal");
     expect(nax5NextReportPart(root, 2).path.isEmpty(), "account B still has independent capture");
     expect(nax5AcknowledgeReportPart(part), "first account ack works");
-    expect(!nax5NextReportPart(root, 1).path.isEmpty(), "one ack does not erase remaining parts");
+    const auto remaining = nax5NextReportPart(root, 1);
+    expect(!remaining.path.isEmpty() && remaining.path != part.path, "one ack does not erase remaining parts");
+    expect(remaining.kind == QStringLiteral("crash") && remaining.session_id == part.session_id,
+        "recovered log belongs to the same crash");
+    const auto archives = part.archive + remaining.archive;
+    expect(!archives.contains("DO-NOT-UPLOAD") && !archives.contains("SECRET-TOKEN"), "archive sanitizes credentials before durable storage");
+    expect(remaining.archive.contains("normal-stream-line"), "sanitization preserves diagnostic content");
 }
 
 static void write_old_file(const QString &path, const QByteArray &data)
