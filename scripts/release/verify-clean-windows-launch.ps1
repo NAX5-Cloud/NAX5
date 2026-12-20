@@ -23,7 +23,7 @@ function Test-ChiakiLaunch {
         if ($env:GITHUB_ACTIONS -eq 'true' -and $env:NAX5_SMOKE_MESA) {
             foreach ($dll in Get-ChildItem -LiteralPath $env:NAX5_SMOKE_MESA -Filter '*.dll' -File) {
                 if ($dll.Name -notmatch '^(opengl32|libgallium_wgl|libglapi|libglapi-0|libLLVM.*|glapi|gallium_wgl)\.dll$') { continue }
-                $target = Join-Path $AppDir $dll.Name
+                $target = Join-Path $AppDir ($dll.Name -replace '^opengl32\.dll$', 'opengl32sw.dll')
                 [IO.File]::Copy($dll.FullName, $target, $false)
                 $added += $target
                 Write-Host "Smoke GPU driver $($dll.Name)"
@@ -60,6 +60,12 @@ function Invoke-ChiakiLaunch {
     $psi.WorkingDirectory = $AppDir
     $psi.UseShellExecute = $false
     $psi.EnvironmentVariables['NAX5_API_BASE_URL'] = 'http://127.0.0.1:9'
+    if ($env:GITHUB_ACTIONS -eq 'true' -and $env:NAX5_SMOKE_MESA) {
+        # Select Qt's software library explicitly on GPU-less hosted runners.
+        $psi.EnvironmentVariables['QT_OPENGL'] = 'software'
+        $psi.EnvironmentVariables['GALLIUM_DRIVER'] = 'llvmpipe'
+        $psi.EnvironmentVariables['QT_FORCE_STDERR_LOGGING'] = '1'
+    }
     $psi.EnvironmentVariables['PATH'] = "$AppDir;$systemRoot\System32;$systemRoot"
     foreach ($name in @('MSYSTEM', 'MSYS', 'MINGW_PREFIX', 'MSYSTEM_PREFIX', 'PKG_CONFIG_PATH', 'CHERE_INVOKING')) {
         $psi.EnvironmentVariables.Remove($name)
