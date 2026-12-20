@@ -95,6 +95,12 @@ bool nax5TerminalShouldRetry(Nax5SessionError error)
     return error == Nax5SessionErrorNetworkError || error == Nax5SessionErrorServerError;
 }
 
+bool nax5CanRetryStream(qint64 elapsed_ms, bool stopped, const QString &detail)
+{
+    return !stopped && elapsed_ms >= 0 && elapsed_ms < 20000
+        && detail != QStringLiteral("udp_datagram_too_large");
+}
+
 int nax5StreamRetryDelayMs(qint64 elapsed_since_first_attempt_ms)
 {
     // The console usually frees its previous session within a few seconds:

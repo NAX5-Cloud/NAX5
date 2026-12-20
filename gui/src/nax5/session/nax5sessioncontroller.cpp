@@ -1110,7 +1110,7 @@ void Nax5SessionController::startStream()
         const Nax5MaterialWakeup wakeup = nax5MaterialWakeupCall(material.host, material.regist_key, true);
         if (wakeup.ready)
         {
-            const bool sent = backend->sendMaterialWakeup(wakeup.host, wakeup.regist_key, wakeup.ps5);
+            const bool sent = backend->sendMaterialWakeup(wakeup.host, wakeup.regist_key, wakeup.ps5, material.discovery_port);
             qCInfo(nax5SessionLog) << (sent ? "wakeup sent" : "wakeup failed")
                                    << nax5WakeupHostKindName(wakeup.host);
         }
@@ -1576,10 +1576,13 @@ void Nax5SessionController::onStreamQuit(ChiakiQuitReason reason, const QString 
     heartbeat_request_id = 0;
     sampleStreamStats();
     const bool connected_this_play = stream_was_connected;
-    const bool handshake_timeout = errorFromQuitReason(reason) == Nax5SessionErrorConnectionTimeout;
+    const bool oversize = reason == CHIAKI_QUIT_REASON_STREAM_CONNECTION_UNKNOWN
+        && reason_str == QStringLiteral("udp_datagram_too_large");
+    const bool tcp_timeout = reason == CHIAKI_QUIT_REASON_SESSION_REQUEST_UNKNOWN
+        && reason_str == QStringLiteral("session_tcp_timeout");
     qCInfo(nax5SessionLog) << "stream quit"
                            << "reason" << static_cast<int>(reason)
-                           << (handshake_timeout ? "timeout" : "other")
+                           << (oversize ? "udp-size" : tcp_timeout ? "tcp-timeout" : "other")
                            << (connected_this_play ? "connected" : "never-connected")
                            << reason_str;
     discardMaterial();
@@ -1603,7 +1606,8 @@ void Nax5SessionController::onStreamQuit(ChiakiQuitReason reason, const QString 
         clearAssignment();
         return;
     }
-    const Nax5SessionError error = errorFromQuitReason(reason);
+    const Nax5SessionError error = oversize ? Nax5SessionErrorUdpSize
+        : tcp_timeout ? Nax5SessionErrorTcpTimeout : errorFromQuitReason(reason);
     setError(error);
     setStatusText(errorText(error));
     setState(nax5SessionReduce(session_state, Nax5GameSessionActionStreamFailed));

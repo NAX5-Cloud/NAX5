@@ -3,8 +3,7 @@
 # a single exe like chiaki-ng (no MSYS 7z SFX).
 set -euo pipefail
 
-export PATH="/mingw64/bin:/usr/bin:/bin:${PATH}"
-export MSYSTEM=MINGW64
+source "$(dirname "${BASH_SOURCE[0]}")/windows-x64-env.sh"
 
 if [[ $# -ne 2 ]]; then
   echo "usage: $0 <portable-user-dir> <output-dir>" >&2

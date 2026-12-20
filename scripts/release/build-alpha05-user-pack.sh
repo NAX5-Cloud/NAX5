@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
 # Build and package NAX5 Alpha 0.5 production launcher (Inno Setup exe in zip).
-# Run from MSYS2 MINGW64.
+# Run from MSYS2 UCRT64 or MINGW64.
 set -euo pipefail
 
-export PATH="/mingw64/bin:/usr/bin:/bin:${PATH}"
-export MSYSTEM=MINGW64
-export PKG_CONFIG_PATH="/mingw64/lib/pkgconfig"
+source "$(dirname "${BASH_SOURCE[0]}")/windows-x64-env.sh"
+
 export LDD_TIMEOUT=10
 
 resolve_powershell() {
@@ -32,9 +31,9 @@ resolve_powershell() {
 
 POWERSHELL_BIN="$(resolve_powershell)"
 
-if ! /mingw64/bin/python3 -c 'import google.protobuf' >/dev/null 2>&1; then
-  echo "Missing mingw-w64-x86_64-python-protobuf. Install with:" >&2
-  echo "  pacman -S mingw-w64-x86_64-python-protobuf" >&2
+if ! $MINGW_PREFIX/bin/python3 -c 'import google.protobuf' >/dev/null 2>&1; then
+  echo "Missing $MINGW_PACKAGE_PREFIX-python-protobuf. Install with:" >&2
+  echo "  pacman -S $MINGW_PACKAGE_PREFIX-python-protobuf" >&2
   exit 1
 fi
 
@@ -81,9 +80,9 @@ if [[ "$DIRTY_COUNT" -ne 0 ]]; then
 fi
 
 if [[ -f "$ROOT/assets/branding/nax5-brand-sheet.jpg" ]]; then
-  /mingw64/bin/python3 "$ROOT/scripts/branding/import-nax5-logo.py"
+  $MINGW_PREFIX/bin/python3 "$ROOT/scripts/branding/import-nax5-logo.py"
 elif [[ ! -f "$ROOT/gui/nax5.ico" || ! -f "$ROOT/gui/res/nax5-logo.png" ]]; then
-  /mingw64/bin/python3 "$ROOT/scripts/branding/generate-nax5-ico.py"
+  $MINGW_PREFIX/bin/python3 "$ROOT/scripts/branding/generate-nax5-ico.py"
 fi
 
 cmake -S "$ROOT" -B "$BUILD" -G Ninja \
@@ -130,7 +129,7 @@ bash "$ROOT/scripts/deploy-windows-msys2.sh" \
   "$STAGE" \
   "$EXE" \
   "$BUILD/third-party/cpp-steam-tools" \
-  /mingw64 \
+  $MINGW_PREFIX \
   gui/src/qml
 
 printf '%s\n' '[Paths]' 'Prefix = .' > "$STAGE/qt.conf"

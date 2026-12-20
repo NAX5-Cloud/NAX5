@@ -158,7 +158,8 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_stream_connection_run(ChiakiStreamConnectio
 		if(!takion_info.sa)
 			return CHIAKI_ERR_MEMORY;
 		memcpy(takion_info.sa, session->connect_info.host_addrinfo_selected->ai_addr, takion_info.sa_len);
-		err = set_port(takion_info.sa, htons(STREAM_CONNECTION_PORT));
+		const uint16_t direct_port = session->connect_info.direct_ports.stream;
+		err = set_port(takion_info.sa, htons(direct_port ? direct_port : STREAM_CONNECTION_PORT));
 		assert(err == CHIAKI_ERR_SUCCESS);
 	}
 	takion_info.ip_dontfrag = session->dontfrag;
@@ -1087,6 +1088,7 @@ static ChiakiErrorCode stream_connection_send_big(ChiakiStreamConnection *stream
 	// Take into account overhead of network
 	mtu -= 50;
 	uint32_t buf_pos = 0;
+	unsigned fragment = 1;
 	bool first = true;
 	while((mtu < total_size + 26) || (mtu < total_size + 25 && !first))
 	{
@@ -1101,6 +1103,9 @@ static ChiakiErrorCode stream_connection_send_big(ChiakiStreamConnection *stream
 			buf_size = mtu - 25;
 			err = chiaki_takion_send_message_data_cont(&stream_connection->takion, 0, 1, buf + buf_pos, buf_size, NULL);
 		}
+		if(err != CHIAKI_ERR_SUCCESS)
+			goto big_failed;
+		fragment++;
 		buf_pos += buf_size;
 		total_size -= buf_size;
 	}
@@ -1111,6 +1116,12 @@ static ChiakiErrorCode stream_connection_send_big(ChiakiStreamConnection *stream
 		else
 		  err = chiaki_takion_send_message_data_cont(&stream_connection->takion, 1, 1, buf + buf_pos, total_size, NULL);
 	}
+	if(err == CHIAKI_ERR_SUCCESS)
+		return err;
+	buf_size = total_size;
+big_failed:
+	CHIAKI_LOGE(stream_connection->log, "BIG failed fragment=%u payload=%zu mtu_in=%u mtu_out=%u error=%s",
+			fragment, (size_t)buf_size, session->mtu_in, session->mtu_out, chiaki_error_string(err));
 	return err;
 }
 

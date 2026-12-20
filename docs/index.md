@@ -4,7 +4,7 @@ NAX5 Alpha 0.5 is a Windows x64 client for accessing an assigned shared PS5 thro
 
 ## Windows Alpha 0.5
 
-1. Download `NAX5-windows.zip` from the [latest release](https://github.com/NAX5-Cloud/NAX5/releases) (the site's account page always links the current one).
+1. Download [`NAX5-windows.zip`](https://github.com/NAX5-Cloud/NAX5/releases/latest/download/NAX5-windows.zip) from the [latest Windows release](https://github.com/NAX5-Cloud/NAX5/releases/latest).
 2. Extract the ZIP and run its single file, `NAX5.exe`.
 3. Complete the installer, start NAX5 from the Start menu, and sign in with your cloudgta6.com account.
 4. Confirm your email; access becomes **ACTIVE** right after that.

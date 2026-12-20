@@ -314,10 +314,18 @@ void nax5ProcessLogStart()
 void nax5ProcessLogWrite(const char *category, const QString &message)
 {
     const QString cat = QString::fromUtf8(category ? category : "");
-    if (!cat.startsWith(QLatin1String("nax5")))
+    if (!cat.startsWith(QLatin1String("nax5"))
+        && cat != QLatin1String("chiaki.gui")
+        && !cat.startsWith(QLatin1String("qt.rhi"))
+        && !cat.startsWith(QLatin1String("qt.scenegraph"))
+        && !cat.startsWith(QLatin1String("qt.qml")))
         return;
     QMutexLocker lock(&g_mutex);
     if (!g_started || g_path.isEmpty())
+        return;
+    // Broken GPU drivers can repeat the same warning every frame while the window is blank.
+    static int renderer_warning_lines = 0;
+    if (!cat.startsWith(QLatin1String("nax5")) && ++renderer_warning_lines > 100)
         return;
     QFile file(g_path);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Append | QIODevice::Text))
