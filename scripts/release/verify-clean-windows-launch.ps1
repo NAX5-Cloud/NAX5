@@ -17,6 +17,27 @@ function Assert-ChiakiStopped {
 function Test-ChiakiLaunch {
     param([Parameter(Mandatory = $true)][string]$AppDir)
 
+    # CI runs without a GPU. Both archives and Inno have already been built.
+    $added = @()
+    try {
+        if ($env:GITHUB_ACTIONS -eq 'true' -and $env:NAX5_SMOKE_MESA) {
+            foreach ($dll in Get-ChildItem -LiteralPath $env:NAX5_SMOKE_MESA -Filter '*.dll' -File) {
+                if ($dll.Name -notmatch '^(opengl32|libgallium_wgl|libglapi|libglapi-0|libLLVM.*|glapi|gallium_wgl)\.dll$') { continue }
+                $target = Join-Path $AppDir $dll.Name
+                [IO.File]::Copy($dll.FullName, $target, $false)
+                $added += $target
+                Write-Host "Smoke GPU driver $($dll.Name)"
+            }
+        }
+        Invoke-ChiakiLaunch -AppDir $AppDir
+    } finally {
+        foreach ($file in $added) { Remove-Item -LiteralPath $file -Force }
+    }
+}
+
+function Invoke-ChiakiLaunch {
+    param([Parameter(Mandatory = $true)][string]$AppDir)
+
     $chiaki = Join-Path $AppDir 'chiaki.exe'
     if (-not (Test-Path -LiteralPath $chiaki)) {
         throw "chiaki.exe missing in $AppDir"

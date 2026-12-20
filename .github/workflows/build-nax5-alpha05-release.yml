@@ -32,7 +32,7 @@ jobs:
           git config --global core.autocrlf false
           git config --global core.eol lf
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           submodules: recursive
           persist-credentials: false
@@ -86,6 +86,17 @@ jobs:
 
       - name: Prepare MSYS2 media stack
         run: SKIP_PACMAN=1 bash scripts/release/setup-msys2-build-env.sh
+
+      - name: Prepare software OpenGL for virtual Windows smoke tests
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP mesa.7z
+          Invoke-WebRequest https://github.com/pal1000/mesa-dist-win/releases/download/26.3.2/mesa3d-26.3.2-release-msvc.7z -OutFile $archive
+          if ((Get-FileHash $archive).Hash -ne 'c84f03ab5732298821e9d72c9d459f5301a1f1a98ce9a195f0e5fabfc8056d08') { throw 'Mesa checksum mismatch' }
+          $dir = Join-Path $env:RUNNER_TEMP mesa
+          7z x $archive "-o$dir" 'x64/*.dll' -y
+          if ($LASTEXITCODE -or !(Test-Path "$dir/x64/opengl32.dll")) { throw 'Missing Mesa OpenGL' }
+          "NAX5_SMOKE_MESA=$dir\x64" >> $env:GITHUB_ENV
 
       - name: Build Alpha 0.5 user pack
         env:
