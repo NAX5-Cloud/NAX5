@@ -21,6 +21,7 @@
 #include <QByteArray>
 #include <QtGlobal>
 #include <QSettings>
+#include <QSysInfo>
 
 #ifdef Q_OS_WIN
 #include <windows.h>
@@ -141,26 +142,27 @@ QString nax5OsPlatform()
 
 QString nax5OsVersion()
 {
-    const QOperatingSystemVersion current = QOperatingSystemVersion::current();
 #if defined(Q_OS_WIN)
+    const QOperatingSystemVersion current = QOperatingSystemVersion::current();
     if (current >= QOperatingSystemVersion::Windows11)
         return QStringLiteral("Windows 11");
     return QStringLiteral("Windows %1").arg(current.majorVersion());
 #else
-    const QString name = current.name();
-    if (!name.isEmpty())
-        return name;
-    return QStringLiteral("%1.%2").arg(current.majorVersion()).arg(current.minorVersion());
+    return QSysInfo::prettyProductName() + QStringLiteral(" (") + QSysInfo::kernelVersion() + QLatin1Char(')');
 #endif
 }
 
 QString nax5OsBuild()
 {
+#ifdef Q_OS_LINUX
+    return QSysInfo::kernelVersion();
+#else
     const QOperatingSystemVersion current = QOperatingSystemVersion::current();
     return QStringLiteral("%1.%2.%3")
         .arg(current.majorVersion())
         .arg(current.minorVersion())
         .arg(current.microVersion());
+#endif
 }
 
 QString nax5LocaleName()

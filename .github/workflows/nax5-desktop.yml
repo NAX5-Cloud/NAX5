@@ -9,13 +9,22 @@ concurrency:
   group: desktop-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  build-mac_arm64_github:
-    name: Build macOSX arm64 version Github
-    runs-on: macos-15
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-26
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x86_64
+    name: macOS ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v7
         with:
-          submodules: recursive
+          submodules: true
+          persist-credentials: false
 
       - name: Install protobuf
         run: |
@@ -70,6 +79,8 @@ jobs:
           install_name_tool -change /opt/homebrew/lib/libSDL2-2.0.0.dylib @executable_path/libSDL2-2.0.0.dylib NAX5.app/Contents/MacOS/chiaki || true
           ln -s libvulkan.1.dylib NAX5.app/Contents/Frameworks/vulkan
           codesign --force --entitlements gui/entitlements.xml --deep --sign - NAX5.app
+          codesign --verify --deep --strict NAX5.app
+          python3 scripts/tests/desktop-smoke.py NAX5.app/Contents/MacOS/chiaki
           rm -f NAX5.dmg
           hdiutil create -srcfolder NAX5.app NAX5.dmg
           codesign --force --entitlements gui/entitlements.xml --deep --sign - NAX5.dmg
@@ -77,7 +88,7 @@ jobs:
       - name: Upload NAX5 Artifact
         uses: actions/upload-artifact@v7
         with:
-          name: NAX5-macos_arm64-Release
+          name: NAX5-macos-${{ matrix.arch }}
           path: NAX5.dmg
           if-no-files-found: error
           retention-days: 7
@@ -95,7 +106,8 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v7
         with:
-          submodules: recursive
+          submodules: true
+          persist-credentials: false
           path: 'chiaki-ng'
 
       - name: Add QmlWebEngine Import
@@ -116,10 +128,18 @@ jobs:
             /bin/bash -c "sudo -E scripts/build-appimage.sh /build/appdir"
 
 
-      - name: Upload chiaki-ng Artifact
+      - name: Test packaged Linux launcher
+        working-directory: chiaki-ng
+        run: |
+          sudo apt-get install -y xvfb xauth libxcb-cursor0 libgl1-mesa-dri libvulkan1
+          chmod +x appimage/NAX5.AppImage
+          appimage/NAX5.AppImage --appimage-extract >/dev/null
+          xvfb-run -a python3 scripts/tests/desktop-smoke.py ./squashfs-root/AppRun --opengl
+
+      - name: Upload NAX5 AppImage
         uses: actions/upload-artifact@v7
         with:
           name: NAX5-Linux-SteamOS-x86_64
-          path: chiaki-ng/appimage/chiaki-ng.AppImage
+          path: chiaki-ng/appimage/NAX5.AppImage
           if-no-files-found: error
           retention-days: 7

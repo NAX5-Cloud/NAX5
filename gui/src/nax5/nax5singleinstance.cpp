@@ -5,6 +5,9 @@
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QWindow>
+#ifdef Q_OS_UNIX
+#include <unistd.h>
+#endif
 
 namespace {
 const char kRaise[] = "raise\n";
@@ -25,7 +28,11 @@ void raiseWindows()
 
 QString nax5SingleInstanceName()
 {
+#ifdef Q_OS_UNIX
+    const QByteArray user = QByteArray::number(geteuid());
+#else
     const QByteArray user = qgetenv("USERNAME") + '|' + qgetenv("USERDOMAIN");
+#endif
     return QStringLiteral("NAX5-client-") + QString::fromLatin1(
         QCryptographicHash::hash(user, QCryptographicHash::Sha256).toHex().left(16));
 }

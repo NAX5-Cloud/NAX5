@@ -256,6 +256,13 @@ install(FILES chiaking.png DESTINATION share/icons/hicolor/512x512/apps)
 install(FILES io.github.streetpea.Chiaki4deck.appdata.xml DESTINATION share/metainfo)
 
 if(CHIAKI_ENABLE_TESTS)
+	if(UNIX)
+		add_executable(nax5-instance-unit src/nax5/nax5singleinstance.cpp src/nax5/nax5singleinstance_test.cpp)
+		target_include_directories(nax5-instance-unit PRIVATE include)
+		target_link_libraries(nax5-instance-unit Qt::Gui Qt::Network)
+		add_test(NAME nax5-instance COMMAND nax5-instance-unit)
+	endif()
+
 	add_executable(nax5-auth-unit
 		src/nax5/nax5apiconfig.cpp
 		src/nax5/nax5runtime.cpp

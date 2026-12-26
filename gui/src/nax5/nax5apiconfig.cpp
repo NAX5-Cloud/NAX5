@@ -54,6 +54,10 @@ QString Nax5ApiConfig::userAgent()
 {
 #ifdef Q_OS_WIN
     return QStringLiteral("NAX5/0.4 Windows");
+#elif defined(Q_OS_MACOS)
+    return QStringLiteral("NAX5/0.4 macOS");
+#elif defined(Q_OS_LINUX)
+    return QStringLiteral("NAX5/0.4 Linux");
 #else
     return QStringLiteral("NAX5/0.4");
 #endif

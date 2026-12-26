@@ -72,8 +72,11 @@ done < <(find "${SDL_LIB_DIRS[@]}" \
     \( -name 'libSDL2*.so*' -o -name 'libSDL3*.so*' \) \
     -print0 2>/dev/null)
 
-sed -i 's/^Name=.*/Name=NAX5/;s/^Icon=.*/Icon=nax5/' "$appdir/usr/share/applications/chiaking.desktop"
-install -Dm644 gui/res/nax5.png "$appdir/usr/share/icons/hicolor/256x256/apps/nax5.png"
+desktop="$appdir/usr/share/applications/com.cloudgta6.nax5.desktop"
+mv "$appdir/usr/share/applications/chiaking.desktop" "$desktop"
+sed -i 's/^Name=.*/Name=NAX5/;s/^Icon=.*/Icon=com.cloudgta6.nax5/' "$desktop"
+install -Dm644 gui/res/nax5.png "$appdir/usr/share/icons/hicolor/256x256/apps/com.cloudgta6.nax5.png"
+rm -f "$appdir/usr/share/metainfo/io.github.streetpea.Chiaki4deck.appdata.xml"
 cd appimage
 
 export ARCH="$(uname -m)"
@@ -89,9 +92,9 @@ chmod +x linuxdeploy-plugin-qt-${ARCH}.AppImage
 ./linuxdeploy-${ARCH}.AppImage \
     --appdir="${appdir}" \
     -e "${appdir}/usr/bin/chiaki" \
-    -d "${appdir}/usr/share/applications/chiaking.desktop" \
+    -d "$desktop" \
     --plugin qt \
     --exclude-library='libva*' \
     --exclude-library='libvulkan*' \
     --output appimage
-mv NAX5-${ARCH}.AppImage chiaki-ng.AppImage
+mv NAX5-${ARCH}.AppImage NAX5.AppImage
