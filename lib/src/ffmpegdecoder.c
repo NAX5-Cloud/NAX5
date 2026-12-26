@@ -106,6 +106,16 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_ffmpeg_decoder_init(ChiakiFfmpegDecoder *de
 	decoder->codec_context->pkt_timebase = decoder->synthetic_time_base;
 	decoder->codec_context->time_base = decoder->synthetic_time_base;
 
+#ifdef __APPLE__
+	// Decode HEVC slices in parallel on Macs without hardware decoding.
+	// Frame threading would add one frame of delay per additional thread.
+	if(!hw_decoder_name && av_codec == AV_CODEC_ID_HEVC &&
+			(decoder->av_codec->capabilities & AV_CODEC_CAP_SLICE_THREADS))
+	{
+		decoder->codec_context->thread_type = FF_THREAD_SLICE;
+		decoder->codec_context->thread_count = 2;
+	}
+#endif
 	if(avcodec_open2(decoder->codec_context, decoder->av_codec, NULL) < 0)
 	{
 		CHIAKI_LOGE(log, "Failed to open codec context");

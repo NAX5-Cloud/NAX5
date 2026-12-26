@@ -1544,6 +1544,13 @@ void QmlMainWindow::init(Settings *settings, bool exit_app_on_stream_exit)
         }
 
         detectOpenGLGpuVendor(this);
+#ifdef Q_OS_MACOS
+        const auto *gl_renderer = qt_gl_context->extraFunctions()->glGetString(GL_RENDERER);
+        apple_software_renderer = gl_renderer &&
+            QByteArray(reinterpret_cast<const char *>(gl_renderer)).contains("Apple Software Renderer");
+        if (apple_software_renderer)
+            qCInfo(chiakiGui) << "Using fast rendering without frame mixing on Apple Software Renderer";
+#endif
         amd_card = property("_chiaki_detected_amd").toBool();
         nvidia_card = property("_chiaki_detected_nvidia").toBool();
 
@@ -2340,7 +2347,10 @@ void QmlMainWindow::render()
 
     const struct pl_render_params *render_params = &pl_render_default_params;
     const PlaceboUpscaler configured_upscaler = settings->GetPlaceboUpscaler();
-    switch (video_preset) {
+    // With no GPU, expensive shaders run on the GUI thread and block even
+    // session teardown. Keep the saved quality preset for hardware contexts.
+    const auto active_preset = apple_software_renderer ? VideoPreset::Fast : video_preset;
+    switch (active_preset) {
     case VideoPreset::Fast:
         render_params = &pl_render_fast_params;
         break;
@@ -2403,7 +2413,9 @@ void QmlMainWindow::render()
     }
 
     struct pl_render_params params = *render_params;
-    if (!params.frame_mixer)
+    if (apple_software_renderer)
+        params.frame_mixer = nullptr;
+    else if (!params.frame_mixer)
         params.frame_mixer = pl_find_filter_config("oversample", PL_FILTER_FRAME_MIXING);
 
     const bool has_settings = settings != nullptr;
@@ -2688,7 +2700,7 @@ void QmlMainWindow::render()
         const float dst_height = fabsf(pl_rect_h(target_frame.crop));
         if (src_width > 0.0f && src_height > 0.0f) {
             const float upscale_factor = qMin(dst_width / src_width, dst_height / src_height);
-            fsrcnnx_hook = select_spatial_hook(video_preset, configured_upscaler, upscale_factor,
+            fsrcnnx_hook = select_spatial_hook(active_preset, configured_upscaler, upscale_factor,
                                                fsr_hook, fsrcnnx_hook_8, fsrcnnx_hook_16);
         }
     }
@@ -2696,7 +2708,7 @@ void QmlMainWindow::render()
     if (fsrcnnx_hook) {
         params.hooks = active_hooks;
         params.num_hooks = 1;
-        switch (video_preset) {
+        switch (active_preset) {
         case VideoPreset::HighQualitySpatial:
             if (fsrcnnx_hook == fsr_hook)
                 qCDebug(chiakiGui) << "Activating spatial upscaler: FSR (small upscale fallback)";
