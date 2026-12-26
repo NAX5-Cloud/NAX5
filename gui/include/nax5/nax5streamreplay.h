@@ -13,6 +13,7 @@ bool nax5StreamReplayActive();
 // Applies decoder/codec/fps/microphone overrides from the environment.
 void nax5StreamReplayApply(StreamSessionConnectInfo &info);
 void nax5StreamReplayStart(StreamSession *session);
+void nax5StreamReplayPulledFrame();
 void nax5StreamReplayStop(StreamSession *session);
 // Called instead of sending an encoded microphone frame to the console.
 void nax5StreamReplayMicFrame();

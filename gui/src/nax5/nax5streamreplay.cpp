@@ -33,7 +33,7 @@ struct Media
 struct Counters
 {
     std::atomic<qint64> video_sent{0}, video_dropped{0}, video_rejected{0}, video_corrupted{0};
-    std::atomic<qint64> decoded_frames{0}, audio_sent{0}, mic_frames{0};
+    std::atomic<qint64> decoded_frames{0}, pulled_frames{0}, accepted_packets{0}, audio_sent{0}, mic_frames{0};
 };
 
 Counters counters;
@@ -107,6 +107,8 @@ void writeResult(const QString &outcome)
         {"video_dropped", double(counters.video_dropped)},
         {"video_rejected_by_decoder", double(counters.video_rejected)},
         {"video_corrupted", double(counters.video_corrupted)},
+        {"accepted_packets", double(counters.accepted_packets)},
+        {"pulled_frames", double(counters.pulled_frames)},
         {"decoded_frames", double(counters.decoded_frames)},
         {"audio_sent", double(counters.audio_sent)},
         {"mic_frames", double(counters.mic_frames)},
@@ -217,6 +219,18 @@ public:
             if (wait_ns > 1000000) QThread::usleep(quint64(wait_ns / 1000));
         }
 
+        // Chiaki drains the codec and keeps only the newest frame per pull.
+        // Count every successful receive, including frames skipped for latency.
+        if (decoder && !stop_requested)
+        {
+            chiaki_mutex_lock(&decoder->mutex);
+#if LIBAVCODEC_VERSION_MAJOR >= 60
+            counters.decoded_frames = decoder->codec_context->frame_num;
+#else
+            counters.decoded_frames = decoder->codec_context->frame_number;
+#endif
+            chiaki_mutex_unlock(&decoder->mutex);
+        }
         writeResult(stop_requested ? QStringLiteral("stopped") : QStringLiteral("completed"));
         ChiakiEvent quit = {};
         quit.type = CHIAKI_EVENT_QUIT;
@@ -251,9 +265,16 @@ void nax5StreamReplayStart(StreamSession *session)
 {
     stop_requested = false;
     QObject::connect(session, &StreamSession::FfmpegFrameAvailable, session,
-        [] { ++counters.decoded_frames; }, Qt::DirectConnection);
+        [] { ++counters.accepted_packets; }, Qt::DirectConnection);
     feeder = QThread::create([session] { Nax5StreamReplay::run(session); });
     feeder->start();
+}
+
+// Count non-null frames returned by FFmpeg. The packet callback also
+// fires for inputs buffered by the decoder without producing a frame.
+void nax5StreamReplayPulledFrame()
+{
+    ++counters.pulled_frames;
 }
 
 void nax5StreamReplayStop(StreamSession *)

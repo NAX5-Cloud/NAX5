@@ -36,6 +36,8 @@ cmake --build "$build" --parallel 3
 ctest --test-dir "$build" -R "^nax5-" --no-tests=error --output-on-failure
 "$build/test/chiaki-unit"
 cp -a "$build/gui/chiaki.app" NAX5.app
+# Both distributions include libraries built for macOS 15.
+/usr/libexec/PlistBuddy -c "Set :LSMinimumSystemVersion 15.0" NAX5.app/Contents/Info.plist
 cp -R gui/src/qml "$build/qml"
 if [[ -d "$qt/lib/QtWebEngineCore.framework" ]]; then
     cp scripts/qtwebengine_import.qml "$build/qml/"
@@ -48,7 +50,17 @@ cp "$build"/MoltenVK/MoltenVK/dynamic/dylib/macOS/* NAX5.app/Contents/Resources/
 "$qt/bin/macdeployqt" NAX5.app -qmldir="$build/qml" -libpath="$media/lib"
 if [[ -d NAX5.app/Contents/Frameworks/QtWebEngineCore.framework/Helpers/QtWebEngineProcess.app ]]
 then
-  ln -s ../../../../../../../Frameworks NAX5.app/Contents/Frameworks/QtWebEngineCore.framework/Helpers/QtWebEngineProcess.app/Contents
+  helper=NAX5.app/Contents/Frameworks/QtWebEngineCore.framework/Helpers/QtWebEngineProcess.app/Contents
+  ln -s ../../../../../../../Frameworks "$helper"
+  # macdeployqt leaves absolute Homebrew dependencies in the embedded helper.
+  # Use its existing Frameworks rpath, as for QtWebEngineCore itself.
+  executable="$helper/MacOS/QtWebEngineProcess"
+  otool -L "$executable" | awk '/^[[:space:]]+\/opt\/homebrew\/.*\.framework\// {print $1}' > "$build/helper-deps"
+  while IFS= read -r dep; do
+      relative="${dep#*/lib/}"
+      test -f "NAX5.app/Contents/Frameworks/$relative"
+      install_name_tool -change "$dep" "@rpath/$relative" "$executable"
+  done < "$build/helper-deps"
 fi
 cp "$prefix"/lib/libSDL3.dylib NAX5.app/Contents/MacOS/libSDL3.dylib
 cp "$prefix"/lib/libSDL2-2.0.0.dylib NAX5.app/Contents/MacOS/libSDL2-2.0.0.dylib

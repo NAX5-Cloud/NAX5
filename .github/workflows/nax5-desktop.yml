@@ -21,7 +21,7 @@ jobs:
     name: macOS ${{ matrix.arch }}
     concurrency:
       group: desktop-${{ github.ref }}-${{ matrix.arch }}-mac-${{ matrix.sdk }}
-      cancel-in-progress: true
+      cancel-in-progress: false
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v7
