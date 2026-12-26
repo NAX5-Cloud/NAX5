@@ -33,6 +33,8 @@ cd build_appimage
 qt-cmake \
 	-GNinja \
 	-DCMAKE_BUILD_TYPE=Release \
+	-DCHIAKI_ENABLE_CLI=OFF \
+	-DNAX5_STREAM_REPLAY=OFF \
 	-DCHIAKI_ENABLE_TESTS=ON \
 	-DCHIAKI_ENABLE_GUI=ON \
 	-DCHIAKI_GUI_ENABLE_SDL_GAMECONTROLLER=ON \
@@ -45,6 +47,7 @@ rm -fv third-party/nanopb/generator/proto/nanopb_pb2.py
 
 ninja -C build_appimage
 build_appimage/test/chiaki-unit
+ctest --test-dir build_appimage -R "^nax5-" --no-tests=error --output-on-failure
 
 DESTDIR="${appdir}" ninja -C build_appimage install
 
@@ -69,6 +72,8 @@ done < <(find "${SDL_LIB_DIRS[@]}" \
     \( -name 'libSDL2*.so*' -o -name 'libSDL3*.so*' \) \
     -print0 2>/dev/null)
 
+sed -i 's/^Name=.*/Name=NAX5/;s/^Icon=.*/Icon=nax5/' "$appdir/usr/share/applications/chiaking.desktop"
+install -Dm644 gui/res/nax5.png "$appdir/usr/share/icons/hicolor/256x256/apps/nax5.png"
 cd appimage
 
 export ARCH="$(uname -m)"
@@ -89,4 +94,4 @@ chmod +x linuxdeploy-plugin-qt-${ARCH}.AppImage
     --exclude-library='libva*' \
     --exclude-library='libvulkan*' \
     --output appimage
-mv chiaki-ng-${ARCH}.AppImage chiaki-ng.AppImage
+mv NAX5-${ARCH}.AppImage chiaki-ng.AppImage
