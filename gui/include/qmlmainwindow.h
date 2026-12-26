@@ -262,7 +262,9 @@ private:
     QAtomicInteger<int> render_active = 0;
     bool present_vsync_enabled = true;
 
+#if QT_CONFIG(vulkan)
     QVulkanInstance *qt_vk_inst = {};
+#endif
     QOpenGLContext *qt_gl_context = {};
     QOffscreenSurface *qt_gl_offscreen_surface = {};
     QQmlEngine *qml_engine = {};

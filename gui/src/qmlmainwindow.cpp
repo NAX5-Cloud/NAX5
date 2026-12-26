@@ -31,7 +31,9 @@ extern "C" {
 #include <QOpenGLFramebufferObject>
 #include <QOffscreenSurface>
 #include <QSurfaceFormat>
+#if QT_CONFIG(vulkan)
 #include <QVulkanInstance>
+#endif
 #include <QQuickItem>
 #include <QQmlEngine>
 #include <QQmlComponent>
@@ -438,7 +440,9 @@ QmlMainWindow::~QmlMainWindow()
     } else {
         pl_opengl_destroy(&placebo_opengl);
     }
+#if QT_CONFIG(vulkan)
     delete qt_vk_inst;
+#endif
     delete qt_gl_offscreen_surface;
     delete qt_gl_context;
     pl_options_free(&renderparams_opts);
@@ -1482,8 +1486,13 @@ void QmlMainWindow::doneOpenGLContextCurrent()
 
 void QmlMainWindow::init(Settings *settings, bool exit_app_on_stream_exit)
 {
+#if QT_CONFIG(vulkan)
     render_backend = QCoreApplication::instance()->property("nax5ForceOpenGL").toBool()
         ? RenderBackend::OpenGL : settings->GetRenderBackend();
+#else
+    // The universal macOS Qt SDK may omit Qt's Vulkan integration.
+    render_backend = RenderBackend::OpenGL;
+#endif
     nax5ProcessLogWrite("nax5.renderer", render_backend == RenderBackend::OpenGL
         ? QStringLiteral("requested backend=opengl") : QStringLiteral("requested backend=vulkan"));
     setSurfaceType(render_backend == RenderBackend::Vulkan ? QWindow::VulkanSurface : QWindow::OpenGLSurface);
@@ -1711,6 +1720,7 @@ vulkan_setup_done:
             qFatal("Failed initializing OpenGL backend");
     }
 
+#if QT_CONFIG(vulkan)
     if (render_backend == RenderBackend::Vulkan) {
         qt_vk_inst = new QVulkanInstance;
         qt_vk_inst->setVkInstance(placebo_vk_inst->instance);
@@ -1720,6 +1730,7 @@ vulkan_setup_done:
             fallbackToOpenGL(QStringLiteral("Failed to create QVulkanInstance"));
         }
     }
+#endif
 
 renderer_backend_ready:
     nax5ProcessLogWrite("nax5.renderer", render_backend == RenderBackend::OpenGL
@@ -1755,10 +1766,13 @@ renderer_backend_ready:
     QQuickWindow::setDefaultAlphaBuffer(true);
     QQuickWindow::setGraphicsApi(render_backend == RenderBackend::Vulkan ? QSGRendererInterface::Vulkan : QSGRendererInterface::OpenGL);
     quick_window = new QQuickWindow(quick_render);
+#if QT_CONFIG(vulkan)
     if (render_backend == RenderBackend::Vulkan) {
         quick_window->setVulkanInstance(qt_vk_inst);
         quick_window->setGraphicsDevice(QQuickGraphicsDevice::fromDeviceObjects(placebo_vulkan->phys_device, placebo_vulkan->device, placebo_vulkan->queue_graphics.index));
-    } else {
+    } else
+#endif
+    {
         quick_window->setGraphicsDevice(QQuickGraphicsDevice::fromOpenGLContext(qt_gl_context));
     }
     quick_window->setColor(QColor(0, 0, 0, 0));
@@ -2169,6 +2183,7 @@ void QmlMainWindow::resizeSwapchain()
         return;
     }
 
+#if QT_CONFIG(vulkan)
     struct pl_tex_params tex_params = {
         .w = new_swapchain_size.width(),
         .h = new_swapchain_size.height(),
@@ -2186,6 +2201,7 @@ void QmlMainWindow::resizeSwapchain()
     VkImage vk_image = pl_vulkan_unwrap(placebo_vulkan->gpu, quick_tex, &vk_format, nullptr);
     swapchain_size = new_swapchain_size;
     quick_window->setRenderTarget(QQuickRenderTarget::fromVulkanImage(vk_image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, vk_format, swapchain_size));
+#endif
 }
 
 void QmlMainWindow::updateSwapchain()
