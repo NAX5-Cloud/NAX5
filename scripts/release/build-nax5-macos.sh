@@ -63,7 +63,12 @@ install_name_tool -change /opt/homebrew/lib/libSDL2-2.0.0.dylib @executable_path
 if [[ -f NAX5.app/Contents/Frameworks/libvulkan.1.dylib ]]; then
     ln -sf libvulkan.1.dylib NAX5.app/Contents/Frameworks/vulkan
 fi
-lipo -verify_arch "$(uname -m)" NAX5.app/Contents/MacOS/chiaki
+# The Qt SDK ships optional SQL plugins with external DB client dependencies.
+# Keep SQLite, which is self-contained.
+for plugin in qsqlmimer qsqlodbc qsqlpsql; do
+    rm -f "NAX5.app/Contents/PlugIns/sqldrivers/lib$plugin.dylib"
+done
+lipo NAX5.app/Contents/MacOS/chiaki -verify_arch "$(uname -m)"
 codesign --force --entitlements gui/entitlements.xml --deep --sign - NAX5.app
 codesign --verify --deep --strict NAX5.app
 python3 scripts/tests/desktop-smoke.py NAX5.app/Contents/MacOS/chiaki
