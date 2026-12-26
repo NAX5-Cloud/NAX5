@@ -1,5 +1,5 @@
 #!/bin/bash
-# Run in a clean checkout with Homebrew dependencies installed.
+# Run in a clean checkout with Homebrew or explicit Qt and media prefixes.
 set -eo pipefail
 cd "$(dirname "$0")/../.."
 [[ "$(uname -s)" == Darwin ]] || { echo "macOS required" >&2; exit 1; }
@@ -8,15 +8,28 @@ for path in NAX5.app NAX5.dmg; do
 done
 build="$(mktemp -d "$PWD/build-mac.XXXXXXXX")"
 prefix="$build/sdl"
-qt="$(brew --prefix qt@6)"
-ssl="$(brew --prefix openssl@3)"
-proto="$(brew --prefix protobuf@29)"
+if [[ -n "${NAX5_MEDIA_PREFIX:-}" ]]; then
+    media="$NAX5_MEDIA_PREFIX"
+    qt="${NAX5_QT_PREFIX:?Set NAX5_QT_PREFIX to the Qt SDK root}"
+    ssl="$media"
+    proto="$media"
+    ffmpeg="$media"
+    miniupnpc=ON
+    export PATH="$media/bin:$qt/bin:$PATH"
+else
+    media="$(brew --prefix)"
+    qt="$(brew --prefix qt@6)"
+    ssl="$(brew --prefix openssl@3)"
+    proto="$(brew --prefix protobuf@29)"
+    ffmpeg="$(brew --prefix ffmpeg)"
+    miniupnpc=OFF
+fi
 INSTALL_PREFIX="$prefix" scripts/build-sdl2-compat.sh "$(basename "$build")"
 export PKG_CONFIG_PATH="$prefix/lib/pkgconfig:$ssl/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
-export CPATH="$ssl/include:$(brew --prefix ffmpeg)/include"
+export CPATH="$ssl/include:$ffmpeg/include"
 cmake -S . -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DNAX5_STREAM_REPLAY=OFF -DCHIAKI_ENABLE_TESTS=ON -DCHIAKI_ENABLE_CLI=OFF \
-    -DCHIAKI_ENABLE_STEAMDECK_NATIVE=OFF -DOPENSSL_ROOT_DIR="$ssl" \
+    -DCHIAKI_LIB_MINIUPNPC_EXTERNAL_PROJECT="$miniupnpc" -DCHIAKI_ENABLE_STEAMDECK_NATIVE=OFF -DOPENSSL_ROOT_DIR="$ssl" \
     -DOPENSSL_INCLUDE_DIR="$ssl/include" -DOPENSSL_CRYPTO_LIBRARY="$ssl/lib/libcrypto.dylib" \
     -DOPENSSL_SSL_LIBRARY="$ssl/lib/libssl.dylib" -DCMAKE_PREFIX_PATH="$prefix;$ssl;$qt;$proto"
 cmake --build "$build" --parallel 3
@@ -24,13 +37,15 @@ ctest --test-dir "$build" -R "^nax5-" --no-tests=error --output-on-failure
 "$build/test/chiaki-unit"
 cp -a "$build/gui/chiaki.app" NAX5.app
 cp -R gui/src/qml "$build/qml"
-cp scripts/qtwebengine_import.qml "$build/qml/"
-"$qt/bin/macdeployqt" NAX5.app -qmldir="$build/qml" -libpath=$(brew --prefix)/lib
+if [[ -d "$qt/lib/QtWebEngineCore.framework" ]]; then
+    cp scripts/qtwebengine_import.qml "$build/qml/"
+fi
+"$qt/bin/macdeployqt" NAX5.app -qmldir="$build/qml" -libpath="$media/lib"
 mkdir -p NAX5.app/Contents/Resources/vulkan/icd.d
 curl -fL --retry 3 https://github.com/KhronosGroup/MoltenVK/releases/download/v1.4.2/MoltenVK-macos.tar -o "$build/MoltenVK.tar"
 tar xf "$build/MoltenVK.tar" -C "$build"
 cp "$build"/MoltenVK/MoltenVK/dynamic/dylib/macOS/* NAX5.app/Contents/Resources/vulkan/icd.d
-"$qt/bin/macdeployqt" NAX5.app -qmldir="$build/qml" -libpath=$(brew --prefix)/lib
+"$qt/bin/macdeployqt" NAX5.app -qmldir="$build/qml" -libpath="$media/lib"
 if [[ -d NAX5.app/Contents/Frameworks/QtWebEngineCore.framework/Helpers/QtWebEngineProcess.app ]]
 then
   ln -s ../../../../../../../Frameworks NAX5.app/Contents/Frameworks/QtWebEngineCore.framework/Helpers/QtWebEngineProcess.app/Contents
@@ -45,7 +60,10 @@ install_name_tool -change /opt/homebrew/lib/libSDL3.dylib @executable_path/libSD
 install_name_tool -change "$prefix/lib/libSDL2-2.0.0.dylib" @executable_path/libSDL2-2.0.0.dylib NAX5.app/Contents/MacOS/chiaki || true
 install_name_tool -change @rpath/libSDL2-2.0.0.dylib @executable_path/libSDL2-2.0.0.dylib NAX5.app/Contents/MacOS/chiaki || true
 install_name_tool -change /opt/homebrew/lib/libSDL2-2.0.0.dylib @executable_path/libSDL2-2.0.0.dylib NAX5.app/Contents/MacOS/chiaki || true
-ln -s libvulkan.1.dylib NAX5.app/Contents/Frameworks/vulkan
+if [[ -f NAX5.app/Contents/Frameworks/libvulkan.1.dylib ]]; then
+    ln -sf libvulkan.1.dylib NAX5.app/Contents/Frameworks/vulkan
+fi
+lipo -verify_arch "$(uname -m)" NAX5.app/Contents/MacOS/chiaki
 codesign --force --entitlements gui/entitlements.xml --deep --sign - NAX5.app
 codesign --verify --deep --strict NAX5.app
 python3 scripts/tests/desktop-smoke.py NAX5.app/Contents/MacOS/chiaki

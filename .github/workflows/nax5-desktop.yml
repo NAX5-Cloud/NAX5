@@ -14,11 +14,13 @@ jobs:
         include:
           - runner: macos-15
             arch: arm64
+            sdk: homebrew
           - runner: macos-15-intel
             arch: x86_64
+            sdk: intel
     name: macOS ${{ matrix.arch }}
     concurrency:
-      group: desktop-${{ github.ref }}-${{ matrix.arch }}-mac
+      group: desktop-${{ github.ref }}-${{ matrix.arch }}-mac-${{ matrix.sdk }}
       cancel-in-progress: true
     runs-on: ${{ matrix.runner }}
     steps:
@@ -28,9 +30,11 @@ jobs:
           persist-credentials: false
 
       - name: Install protobuf
+        if: matrix.sdk == 'homebrew'
         run: |
           pip3 install --user 'protobuf>=5,<6' --break-system-packages
       - name: Install brew dependencies
+        if: matrix.sdk == 'homebrew'
         run: |
           brew update
           brew uninstall pkgconfig || true
@@ -38,8 +42,40 @@ jobs:
           # OpenSSL 4 headers in the Homebrew prefix would shadow openssl@3; the bundled curl needs 3
           brew unlink openssl@4 || true
 
+      # Current Homebrew bottles target Apple Silicon. Use the universal
+      # Qt SDK and native osx-64 packages on a real Intel runner.
+      - name: Install Qt for Intel
+        if: matrix.sdk == 'intel'
+        id: qt
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06
+        with:
+          version: '6.10.2'
+          host: mac
+          target: desktop
+          arch: clang_64
+          install-deps: false
+      - name: Install Intel media and build dependencies
+        if: matrix.sdk == 'intel'
+        id: media
+        uses: mamba-org/setup-micromamba@add3a49764cedee8ee24e82dfde87f5bc2914462
+        with:
+          environment-name: nax5
+          create-args: >-
+            -c conda-forge --override-channels python=3.12 protobuf=5.29
+            libprotobuf=5.29 setuptools pkg-config ninja cmake=3.31
+            ffmpeg=8 libplacebo=7.387 libvulkan-loader libvulkan-headers
+            libopus speexdsp json-c libevent openssl=3
       - name: Build, test and package NAX5
-        run: bash scripts/release/build-nax5-macos.sh
+        env:
+          NAX5_QT_PREFIX: ${{ steps.qt.outputs.qt-root-dir }}
+          NAX5_MEDIA_PREFIX: ${{ steps.media.outputs.environment-path }}
+        run: |
+          test "$(uname -m)" = "${{ matrix.arch }}"
+          if [[ "${{ matrix.sdk }}" == intel ]]; then
+            test -x "$NAX5_QT_PREFIX/bin/macdeployqt"
+            test -x "$NAX5_MEDIA_PREFIX/bin/protoc"
+          fi
+          bash scripts/release/build-nax5-macos.sh
 
       - name: Upload NAX5 Artifact
         uses: actions/upload-artifact@v7
