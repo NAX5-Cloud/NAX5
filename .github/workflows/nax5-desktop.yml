@@ -105,6 +105,26 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      # Reconfigure only after the release DMG has been sealed and uploaded.
+      - name: Replay H.264 and HEVC on macOS
+        env:
+          NAX5_MEDIA_PREFIX: ${{ steps.media.outputs.environment-path }}
+        run: |
+          builds=("$PWD"/build-mac.*)
+          build="${builds[0]}"
+          test -f "$build/CMakeCache.txt"
+          if [[ -n "$NAX5_MEDIA_PREFIX" ]]; then
+            export PATH="$NAX5_MEDIA_PREFIX/bin:$PATH"
+            export CPATH="$NAX5_MEDIA_PREFIX/include"
+          else
+            export CPATH="$(brew --prefix openssl@3)/include:$(brew --prefix ffmpeg)/include"
+          fi
+          export PKG_CONFIG_PATH="$build/sdl/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
+          python3 scripts/tests/stream-replay/make-replay-media.py replay-data --seconds 2
+          cmake -S . -B "$build" -DNAX5_STREAM_REPLAY=ON
+          cmake --build "$build" --target chiaki --parallel 3
+          python3 scripts/tests/stream-replay/check-desktop.py replay-data "$build/gui/chiaki.app/Contents/MacOS/chiaki" --opengl
+
   build-appimage_x64:
     if: "!contains(github.event.head_commit.message, '[mac-only]')"
     name: Linux and SteamOS x86_64
