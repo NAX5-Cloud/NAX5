@@ -2,6 +2,8 @@
 
 Клиент NAX5 для удалённой игры на физической PlayStation 5.
 
+[Тестовые сборки для macOS, Linux и Steam Deck](docs/release/DESKTOP.md)
+
 ## Alpha 0.5 Build 17 для Windows x64
 
 [Скачать NAX5-windows.zip](https://github.com/NAX5-Cloud/NAX5/releases/download/alpha-0.5-build-17/NAX5-windows.zip) · [Что изменилось](https://github.com/NAX5-Cloud/NAX5/releases/tag/alpha-0.5-build-17) · [Все версии](https://github.com/NAX5-Cloud/NAX5/releases)

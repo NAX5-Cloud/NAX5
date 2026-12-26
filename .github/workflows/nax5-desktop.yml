@@ -84,6 +84,7 @@ jobs:
           rm -f NAX5.dmg
           hdiutil create -srcfolder NAX5.app NAX5.dmg
           codesign --force --entitlements gui/entitlements.xml --deep --sign - NAX5.dmg
+          shasum -a 256 NAX5.dmg
 
       - name: Upload NAX5 Artifact
         uses: actions/upload-artifact@v7
@@ -95,7 +96,7 @@ jobs:
 
   build-appimage_x64:
     name: Linux and SteamOS x86_64
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Setup Podman
@@ -125,16 +126,25 @@ jobs:
             --device /dev/fuse \
             --cap-add SYS_ADMIN \
             -t docker.io/streetpea/chiaki-ng-builder:qt6.9.3 \
-            /bin/bash -c "sudo -E scripts/build-appimage.sh /build/appdir"
+            /bin/bash -c "sudo -E NAX5_TEST_REPLAY=1 scripts/build-appimage.sh /build/appdir"
 
 
       - name: Test packaged Linux launcher
         working-directory: chiaki-ng
         run: |
-          sudo apt-get install -y xvfb xauth libxcb-cursor0 libgl1-mesa-dri libvulkan1
-          chmod +x appimage/NAX5.AppImage
+          sudo apt-get install -y ffmpeg xvfb xauth libxcb-cursor0 libgl1-mesa-dri libvulkan1 libva2 libva-drm2 libva-x11-2 libxkbcommon-x11-0
+          test -x appimage/NAX5.AppImage
+          sha256sum appimage/NAX5.AppImage
           appimage/NAX5.AppImage --appimage-extract >/dev/null
+          ldd squashfs-root/usr/bin/chiaki
           xvfb-run -a python3 scripts/tests/desktop-smoke.py ./squashfs-root/AppRun --opengl
+
+      - name: Replay H.264 and HEVC with packaged libraries
+        working-directory: chiaki-ng
+        run: |
+          python3 scripts/tests/stream-replay/make-replay-media.py replay-data --seconds 2
+          install -m755 build_appimage/gui/chiaki squashfs-root/usr/bin/chiaki
+          xvfb-run -a python3 scripts/tests/stream-replay/check-desktop.py replay-data ./squashfs-root/AppRun --opengl
 
       - name: Upload NAX5 AppImage
         uses: actions/upload-artifact@v7
