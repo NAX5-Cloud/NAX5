@@ -62,9 +62,29 @@ jobs:
           environment-name: nax5
           create-args: >-
             -c conda-forge --override-channels python=3.12 protobuf=5.29
-            libprotobuf=5.29 setuptools pkg-config ninja cmake=3.31
+            libprotobuf=5.29 setuptools pkg-config ninja cmake=3.31 meson jinja2
             ffmpeg=8 libplacebo=7.387 libvulkan-loader libvulkan-headers
             libopus speexdsp json-c libevent openssl=3
+      # The conda-forge osx-64 build exports OpenGL stubs. Replace it
+      # inside this disposable CI environment with the same ABI and real GL.
+      - name: Build Intel libplacebo with OpenGL
+        if: matrix.sdk == 'intel'
+        env:
+          NAX5_MEDIA_PREFIX: ${{ steps.media.outputs.environment-path }}
+        run: |
+          test -x "$NAX5_MEDIA_PREFIX/bin/meson"
+          export PATH="$NAX5_MEDIA_PREFIX/bin:$PATH"
+          cd "$RUNNER_TEMP"
+          git clone --depth 1 --branch v7.387.0 https://github.com/haasn/libplacebo.git
+          cd libplacebo
+          test "$(git rev-parse HEAD)" = 275f7dea27924cdd34ab2e6c20e448b6bc4fab65
+          git submodule update --init 3rdparty/glad 3rdparty/fast_float
+          meson setup build --buildtype=release --prefix="$NAX5_MEDIA_PREFIX" --libdir=lib \
+            -Dopengl=enabled -Dvulkan=disabled -Ddemos=false -Dxxhash=disabled
+          meson compile -C build -j 3
+          meson install -C build
+          grep -F "#define PL_HAVE_OPENGL 1" "$NAX5_MEDIA_PREFIX/include/libplacebo/config.h"
+
       - name: Build, test and package NAX5
         env:
           NAX5_QT_PREFIX: ${{ steps.qt.outputs.qt-root-dir }}
