@@ -13,6 +13,7 @@
 #include <QFile>
 #include <QDir>
 #include <QSettings>
+#include <QSysInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -71,6 +72,14 @@ static void test_installation_os_and_locale_are_real()
     const QJsonObject installation = QJsonDocument::fromJson(body).object().value(QStringLiteral("installation")).toObject();
     const QString os_version = installation.value(QStringLiteral("os_version")).toString();
     const QString locale = installation.value(QStringLiteral("locale")).toString();
+#if defined(Q_OS_LINUX)
+    expect(installation.value("platform").toString() == "linux", "Linux platform");
+    expect(os_version == QSysInfo::kernelVersion(), "Linux kernel version");
+#elif defined(Q_OS_MACOS)
+    expect(installation.value("platform").toString() == "macos", "macOS platform");
+#elif defined(Q_OS_WIN)
+    expect(installation.value("platform").toString() == "windows", "Windows platform");
+#endif
     expect(os_version != QStringLiteral("windows"), "os_version is not the windows stub");
     expect(!os_version.isEmpty(), "os_version is populated");
     expect(os_version.contains(QRegularExpression(QStringLiteral("\\d"))), "os_version contains a digit");

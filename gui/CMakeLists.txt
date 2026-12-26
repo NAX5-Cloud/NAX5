@@ -138,6 +138,10 @@ endif()
 message(STATUS "NAX5 product version ${NAX5_VERSION} (${NAX5_CLIENT_SHA})")
 
 if(APPLE)
+	set(NAX5_BUNDLE_VERSION "0.0.0")
+	if(NAX5_VERSION MATCHES "^alpha-([0-9]+)[.]([0-9]+)-build-([0-9]+)")
+		set(NAX5_BUNDLE_VERSION "${CMAKE_MATCH_1}.${CMAKE_MATCH_2}.${CMAKE_MATCH_3}")
+	endif()
 	list(APPEND RESOURCE_FILES "nax5.icns")
 elseif(WIN32)
 	configure_file(
@@ -242,7 +246,7 @@ set_target_properties(chiaki PROPERTIES
 		MACOSX_BUNDLE TRUE
 		MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/MacOSXBundleInfo.plist.in"
 		MACOSX_BUNDLE_BUNDLE_NAME NAX5
-		MACOSX_BUNDLE_BUNDLE_VERSION ${CHIAKI_VERSION}
+		MACOSX_BUNDLE_BUNDLE_VERSION "${NAX5_BUNDLE_VERSION}"
 		MACOSX_BUNDLE_COPYRIGHT "thestr4ng3r (AGPLv3)"
 		MACOSX_BUNDLE_GUI_IDENTIFIER "com.cloudgta6.nax5"
 		MACOSX_BUNDLE_ICON_FILE nax5.icns
@@ -354,7 +358,7 @@ if(CHIAKI_ENABLE_TESTS)
 	target_include_directories(nax5-integration PRIVATE include ${CMAKE_SOURCE_DIR}/lib/include)
 	target_compile_definitions(nax5-integration PRIVATE
 		CHIAKI_VERSION="1.10.0"
-		NAX5_VERSION="alpha-0.5-build-16"
+		NAX5_VERSION="${NAX5_VERSION}"
 		NAX5_CLIENT_SHA="integration"
 	)
 	target_link_libraries(nax5-integration Qt::Core Qt::Network)

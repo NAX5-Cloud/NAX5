@@ -574,7 +574,13 @@ bool QmlBackend::discoveryEnabled() const
 
 void QmlBackend::setDiscoveryEnabled(bool enabled)
 {
-    discovery_manager.SetActive(enabled);
+    // Player sessions use only the endpoint assigned by the NAX5 API.
+    // Avoid broadcasting on the customer's LAN, including during offline replay.
+#ifdef NAX5_STREAM_REPLAY
+    if (nax5StreamReplayActive())
+        enabled = false;
+#endif
+    discovery_manager.SetActive(enabled && nax5OperatorHostConnectAllowed(Nax5Runtime::operatorMode()));
     emit discoveryEnabledChanged();
 }
 

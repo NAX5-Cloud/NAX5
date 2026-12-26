@@ -5,9 +5,6 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: desktop-${{ github.ref }}
-  cancel-in-progress: true
 jobs:
   macos:
     strategy:
@@ -19,6 +16,9 @@ jobs:
           - runner: macos-15-intel
             arch: x86_64
     name: macOS ${{ matrix.arch }}
+    concurrency:
+      group: desktop-${{ github.ref }}-${{ matrix.arch }}-mac
+      cancel-in-progress: false
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v7
@@ -37,54 +37,8 @@ jobs:
           # OpenSSL 4 headers in the Homebrew prefix would shadow openssl@3; the bundled curl needs 3
           brew unlink openssl@4 || true
 
-      - name: Install sdl2-compat
-        run: |
-          sudo INSTALL_PREFIX=/usr/local scripts/build-sdl2-compat.sh
-          sudo cp /usr/local/lib/pkgconfig/sdl2-compat.pc /usr/local/lib/pkgconfig/sdl2.pc
-
-      - name: Configure NAX5
-        run: |
-          cmake -S . -B build -G "Ninja" -DCMAKE_BUILD_TYPE=Release -DNAX5_STREAM_REPLAY=OFF -DCHIAKI_ENABLE_CLI=OFF -DCHIAKI_ENABLE_STEAMDECK_NATIVE=OFF -DOPENSSL_ROOT_DIR="$(brew --prefix)/opt/openssl@3" -DOPENSSL_INCLUDE_DIR="$(brew --prefix)/opt/openssl@3/include" -DOPENSSL_CRYPTO_LIBRARY="$(brew --prefix)/opt/openssl@3/lib/libcrypto.dylib" -DOPENSSL_SSL_LIBRARY="$(brew --prefix)/opt/openssl@3/lib/libssl.dylib" -DCMAKE_PREFIX_PATH="$(brew --prefix)/opt/openssl@3;$(brew --prefix)/opt/qt@6;$(brew --prefix)/opt/protobuf@29"
-
-      - name: Build NAX5
-        run: |
-          export CPATH=$(brew --prefix)/opt/ffmpeg/include
-          cmake --build build --config Release --parallel 3
-          ctest --test-dir build -R "^nax5-" --no-tests=error --output-on-failure
-          build/test/chiaki-unit
-
-      - name: Deploy NAX5
-        run: |
-          rm -rf NAX5.app NAX5.dmg
-          cp -a build/gui/chiaki.app NAX5.app
-          cp scripts/qtwebengine_import.qml gui/src/qml/
-          $(brew --prefix)/opt/qt@6/bin/macdeployqt NAX5.app -qmldir="$PWD/gui/src/qml" -libpath=$(brew --prefix)/lib
-          mkdir -p NAX5.app/Contents/Resources/vulkan/icd.d
-          wget https://github.com/KhronosGroup/MoltenVK/releases/download/v1.4.2/MoltenVK-macos.tar && tar xf MoltenVK-macos.tar
-          cp MoltenVK/MoltenVK/dynamic/dylib/macOS/* NAX5.app/Contents/Resources/vulkan/icd.d
-          $(brew --prefix)/opt/qt@6/bin/macdeployqt NAX5.app -qmldir="$PWD/gui/src/qml" -libpath=$(brew --prefix)/lib
-          if [[ -d NAX5.app/Contents/Frameworks/QtWebEngineCore.framework/Helpers/QtWebEngineProcess.app ]]
-          then
-            ln -s ../../../../../../../Frameworks NAX5.app/Contents/Frameworks/QtWebEngineCore.framework/Helpers/QtWebEngineProcess.app/Contents
-          fi
-          cp /usr/local/lib/libSDL3.dylib NAX5.app/Contents/MacOS/libSDL3.dylib
-          cp /usr/local/lib/libSDL2-2.0.0.dylib NAX5.app/Contents/MacOS/libSDL2-2.0.0.dylib
-          install_name_tool -id @executable_path/libSDL3.dylib NAX5.app/Contents/MacOS/libSDL3.dylib
-          install_name_tool -id @executable_path/libSDL2-2.0.0.dylib NAX5.app/Contents/MacOS/libSDL2-2.0.0.dylib
-          install_name_tool -change /usr/local/lib/libSDL3.dylib @executable_path/libSDL3.dylib NAX5.app/Contents/MacOS/libSDL2-2.0.0.dylib || true
-          install_name_tool -change @rpath/libSDL3.dylib @executable_path/libSDL3.dylib NAX5.app/Contents/MacOS/libSDL2-2.0.0.dylib || true
-          install_name_tool -change /opt/homebrew/lib/libSDL3.dylib @executable_path/libSDL3.dylib NAX5.app/Contents/MacOS/libSDL2-2.0.0.dylib || true
-          install_name_tool -change /usr/local/lib/libSDL2-2.0.0.dylib @executable_path/libSDL2-2.0.0.dylib NAX5.app/Contents/MacOS/chiaki || true
-          install_name_tool -change @rpath/libSDL2-2.0.0.dylib @executable_path/libSDL2-2.0.0.dylib NAX5.app/Contents/MacOS/chiaki || true
-          install_name_tool -change /opt/homebrew/lib/libSDL2-2.0.0.dylib @executable_path/libSDL2-2.0.0.dylib NAX5.app/Contents/MacOS/chiaki || true
-          ln -s libvulkan.1.dylib NAX5.app/Contents/Frameworks/vulkan
-          codesign --force --entitlements gui/entitlements.xml --deep --sign - NAX5.app
-          codesign --verify --deep --strict NAX5.app
-          python3 scripts/tests/desktop-smoke.py NAX5.app/Contents/MacOS/chiaki
-          rm -f NAX5.dmg
-          hdiutil create -srcfolder NAX5.app NAX5.dmg
-          codesign --force --entitlements gui/entitlements.xml --deep --sign - NAX5.dmg
-          shasum -a 256 NAX5.dmg
+      - name: Build, test and package NAX5
+        run: bash scripts/release/build-nax5-macos.sh
 
       - name: Upload NAX5 Artifact
         uses: actions/upload-artifact@v7
@@ -96,6 +50,9 @@ jobs:
 
   build-appimage_x64:
     name: Linux and SteamOS x86_64
+    concurrency:
+      group: desktop-${{ github.ref }}-linux
+      cancel-in-progress: true
     runs-on: ubuntu-24.04
 
     steps:
@@ -137,7 +94,7 @@ jobs:
           sha256sum appimage/NAX5.AppImage
           appimage/NAX5.AppImage --appimage-extract >/dev/null
           ldd squashfs-root/usr/bin/chiaki
-          xvfb-run -a python3 scripts/tests/desktop-smoke.py ./squashfs-root/AppRun --opengl
+          SDL_AUDIO_DRIVER=dummy SDL_AUDIODRIVER=dummy xvfb-run -a python3 scripts/tests/desktop-smoke.py ./squashfs-root/AppRun --opengl
 
       - name: Replay H.264 and HEVC with packaged libraries
         working-directory: chiaki-ng

@@ -21,3 +21,18 @@
 5. Перед публикацией проверьте подпись, требования к версии ОС и ссылки обновления. Публикуйте контрольные суммы и соответствующий исходный код вместе с пакетами.
 
 Сборка использует общий клиент и API Windows Build 17. Код тестового воспроизведения выключен в пакетах. Локальные тесты с синтетическим потоком не проверяют реальную сеть до консоли, физический звук и задержку ввода.
+
+## Локальная сборка macOS
+
+На Mac с Xcode Command Line Tools и Homebrew откройте чистую копию репозитория и выполните команды ниже. Сборка использует текущую архитектуру машины. Для каждой архитектуры нужен отдельный запуск.
+
+```bash
+git submodule update --init -- test/munit third-party
+brew install qt@6 ffmpeg pkgconf opus openssl@3 cmake ninja nasm protobuf@29 speexdsp libplacebo python-setuptools json-c miniupnpc libevent
+python3 -m venv .venv-mac
+source .venv-mac/bin/activate
+python3 -m pip install 'protobuf>=5,<6'
+bash scripts/release/build-nax5-macos.sh
+```
+
+Скрипт собирает SDL в отдельную папку, выполняет тесты, упаковывает Qt и библиотеки, проверяет подпись и запуск приложения. Готовые файлы — `NAX5.app` и `NAX5.dmg` в корне рабочей копии. Скрипт откажется перезаписать их при повторном запуске.
