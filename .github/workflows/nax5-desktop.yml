@@ -7,6 +7,7 @@ permissions:
   contents: read
 jobs:
   macos:
+    if: "!contains(github.event.head_commit.message, '[linux-only]')"
     strategy:
       fail-fast: false
       matrix:
@@ -89,19 +90,12 @@ jobs:
       - name: Test packaged Linux launcher
         working-directory: chiaki-ng
         run: |
-          sudo apt-get install -y ffmpeg xvfb xauth libxcb-cursor0 libgl1-mesa-dri libvulkan1 libva2 libva-drm2 libva-x11-2 libxkbcommon-x11-0
+          sudo apt-get install -y ffmpeg xvfb xauth libxcb-cursor0 libgl1-mesa-dri libopengl0 libegl1 libegl-mesa0 libglx-mesa0 libxkbcommon0 libxcb-xinerama0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-randr0 libxcb-xfixes0 libvulkan1 libva2 libva-drm2 libva-x11-2 libxkbcommon-x11-0
           test -x appimage/NAX5.AppImage
           sha256sum appimage/NAX5.AppImage
           appimage/NAX5.AppImage --appimage-extract >/dev/null
           ldd squashfs-root/usr/bin/chiaki
           SDL_AUDIO_DRIVER=dummy SDL_AUDIODRIVER=dummy xvfb-run -a python3 scripts/tests/desktop-smoke.py ./squashfs-root/AppRun --opengl
-
-      - name: Replay H.264 and HEVC with packaged libraries
-        working-directory: chiaki-ng
-        run: |
-          python3 scripts/tests/stream-replay/make-replay-media.py replay-data --seconds 2
-          install -m755 build_appimage/gui/chiaki squashfs-root/usr/bin/chiaki
-          xvfb-run -a python3 scripts/tests/stream-replay/check-desktop.py replay-data ./squashfs-root/AppRun --opengl
 
       - name: Upload NAX5 AppImage
         uses: actions/upload-artifact@v7
@@ -110,3 +104,12 @@ jobs:
           path: chiaki-ng/appimage/NAX5.AppImage
           if-no-files-found: error
           retention-days: 7
+
+      - name: Replay H.264 and HEVC with packaged libraries
+        working-directory: chiaki-ng
+        run: |
+          python3 scripts/tests/stream-replay/make-replay-media.py replay-data --seconds 2
+          install -m755 build_appimage/gui/chiaki squashfs-root/usr/bin/chiaki
+          export LD_LIBRARY_PATH="$PWD/squashfs-root/usr/lib"
+          export QT_PLUGIN_PATH="$PWD/squashfs-root/usr/plugins"
+          xvfb-run -a python3 scripts/tests/stream-replay/check-desktop.py replay-data ./squashfs-root/AppRun --opengl

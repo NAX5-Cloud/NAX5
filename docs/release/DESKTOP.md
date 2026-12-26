@@ -6,7 +6,7 @@
 
 ## Установка для тестирования
 
-* **Linux x86_64**. Нужны системные библиотеки Vulkan, VA-API и драйвер видеокарты. В Ubuntu 24.04 для библиотек используйте команду `sudo apt install libva2 libva-drm2 libva-x11-2 libvulkan1 libxcb-cursor0`. Распакуйте архив, выполните `chmod +x NAX5.AppImage`, затем `./NAX5.AppImage`. При проблеме с Vulkan попробуйте `./NAX5.AppImage --opengl`. Если FUSE недоступен, запустите `./NAX5.AppImage --appimage-extract-and-run`.
+* **Linux x86_64**. Нужны системные библиотеки Vulkan, VA-API и драйвер видеокарты. В Ubuntu 24.04 для библиотек используйте команду `sudo apt install libva2 libva-drm2 libva-x11-2 libvulkan1 libopengl0 libegl1 libxcb-cursor0`. Распакуйте архив, выполните `chmod +x NAX5.AppImage`, затем `./NAX5.AppImage`. При проблеме с Vulkan попробуйте `./NAX5.AppImage --opengl`. Если FUSE недоступен, запустите `./NAX5.AppImage --appimage-extract-and-run`.
 * **Steam Deck**. В режиме рабочего стола положите AppImage в постоянную папку, например `~/Applications`. Разрешите выполнение файла в свойствах, добавьте его в Steam как стороннюю игру и запустите в игровом режиме. Оставьте принудительную совместимость с Proton выключенной. Для ввода текста можно вызвать клавиатуру сочетанием Steam + X. Если одно нажатие срабатывает дважды, проверьте раскладку Steam Input и подключённые контроллеры.
 * **macOS**. Выберите arm64 для Apple Silicon или x86_64 для Intel. Откройте DMG и перенесите NAX5.app в «Программы». Тестовая подпись ad hoc не подтверждает издателя. Если macOS блокирует приложение, не отключайте защиту. Для клиентской раздачи нужна отдельная сборка с Developer ID и нотариализацией.
 
