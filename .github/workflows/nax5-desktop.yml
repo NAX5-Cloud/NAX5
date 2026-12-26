@@ -19,7 +19,7 @@ jobs:
     name: macOS ${{ matrix.arch }}
     concurrency:
       group: desktop-${{ github.ref }}-${{ matrix.arch }}-mac
-      cancel-in-progress: false
+      cancel-in-progress: true
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v7
@@ -50,6 +50,7 @@ jobs:
           retention-days: 7
 
   build-appimage_x64:
+    if: "!contains(github.event.head_commit.message, '[mac-only]')"
     name: Linux and SteamOS x86_64
     concurrency:
       group: desktop-${{ github.ref }}-linux
